@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "tags": [
+    {
+      "key": "mr_merge",
+      "label": "MR",
+      "color": "#C97E6D",
+      "highlightRing": true
+    },
+    {
+      "key": "review",
+      "label": "评审",
+      "color": "#7E93A6",
+      "highlightRing": false
+    },
+    {
+      "key": "deploy",
+      "label": "发布",
+      "color": "#849B85",
+      "highlightRing": true
+    }
+  ]
+}

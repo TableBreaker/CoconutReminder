@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\coconut.ico</ApplicationIcon>
+    <!-- WPF requires app.manifest for PerMonitorV2 DPI awareness; WinForms is only referenced for NotifyIcon -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <AssemblyName>CoconutReminder</AssemblyName>
+    <RootNamespace>CoconutReminder</RootNamespace>
+    <Version>1.0.0</Version>
+    <Company>CoconutReminder</Company>
+    <Product>CoconutReminder</Product>
+    <Description>CoconutReminder — Local Windows WPF desktop task bubble reminder widget with embedded HTTP API</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\coconut.ico" />
+    <Resource Include="Assets\coconut.png" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CoconutReminder", "src\CoconutReminder\CoconutReminder.csproj", "{A5E79F5B-5B53-4E2A-B8C3-7F8A41C11D01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CoconutReminder.Tests", "tests\CoconutReminder.Tests\CoconutReminder.Tests.csproj", "{C4E69E12-7D31-4B8F-9C22-3F2A91B44D02}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A5E79F5B-5B53-4E2A-B8C3-7F8A41C11D01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A5E79F5B-5B53-4E2A-B8C3-7F8A41C11D01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A5E79F5B-5B53-4E2A-B8C3-7F8A41C11D01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A5E79F5B-5B53-4E2A-B8C3-7F8A41C11D01}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C4E69E12-7D31-4B8F-9C22-3F2A91B44D02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C4E69E12-7D31-4B8F-9C22-3F2A91B44D02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C4E69E12-7D31-4B8F-9C22-3F2A91B44D02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C4E69E12-7D31-4B8F-9C22-3F2A91B44D02}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

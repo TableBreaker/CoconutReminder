@@ -1,0 +1,22 @@
+# Build outputs
+bin/
+obj/
+publish/
+out/
+TestResults/
+
+# IDE & editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+
+# OS & temporary files
+Thumbs.db
+Desktop.ini
+*.log
+*.tmp

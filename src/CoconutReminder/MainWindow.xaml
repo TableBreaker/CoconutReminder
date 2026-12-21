@@ -1,0 +1,1263 @@
+<Window x:Class="CoconutReminder.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
+        Title="CoconutReminder"
+        Icon="pack://application:,,,/Assets/coconut.ico"
+        Width="400"
+        Height="660"
+        MinWidth="330"
+        MinHeight="480"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI">
+
+    <Grid Margin="10">
+        <!-- Sibling shadow layer (isolated from text subtree and cached as static shadow layer so 60-144fps bubble motion never re-runs the 20px blur pass) -->
+        <Border x:Name="BoardShadowBorder"
+                CornerRadius="20"
+                Background="#F5EEE0"
+                IsHitTestVisible="False">
+            <Border.CacheMode>
+                <BitmapCache EnableClearType="False" SnapsToDevicePixels="True" />
+            </Border.CacheMode>
+            <Border.Effect>
+                <DropShadowEffect Color="#4A3A2A"
+                                  BlurRadius="20"
+                                  ShadowDepth="5"
+                                  Direction="270"
+                                  Opacity="0.18" />
+            </Border.Effect>
+        </Border>
+
+        <!-- Main rounded warm-beige desktop board (Effect-free for crisp ClearType / PerMonitorV2 vector rendering) -->
+        <Border x:Name="BoardBorder"
+                CornerRadius="20"
+                BorderBrush="#E2D6C3"
+                BorderThickness="1.2"
+                RenderOptions.ClearTypeHint="Enabled">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                    <GradientStop Color="#FBF7EE" Offset="0" />
+                    <GradientStop Color="#F5EEE0" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+
+            <Grid x:Name="ClippedContentGrid">
+                <!-- Subtle warm dot-matrix paper texture (#A6947E at ~22% opacity) -->
+                <Rectangle IsHitTestVisible="False" RadiusX="19" RadiusY="19">
+                    <Rectangle.Fill>
+                        <DrawingBrush TileMode="Tile"
+                                      Viewport="0,0,18,18"
+                                      ViewportUnits="Absolute"
+                                      Viewbox="0,0,18,18"
+                                      ViewboxUnits="Absolute">
+                            <DrawingBrush.Drawing>
+                                <GeometryDrawing Brush="#38A6947E">
+                                    <GeometryDrawing.Geometry>
+                                        <EllipseGeometry Center="9,9" RadiusX="0.9" RadiusY="0.9" />
+                                    </GeometryDrawing.Geometry>
+                                </GeometryDrawing>
+                            </DrawingBrush.Drawing>
+                        </DrawingBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+
+                <!-- Base vertical layout -->
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="46" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="34" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Row 0: Compact Top Header Bar (#FCF9F2 at ~72% opacity, bottom border #EAE0CF) -->
+                    <Border Grid.Row="0"
+                            Background="#B8FCF9F2"
+                            BorderBrush="#EAE0CF"
+                            BorderThickness="0,0,0,1"
+                            Padding="12,0,8,0"
+                            MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Image Source="pack://application:,,,/Assets/coconut.png"
+                                       Width="19"
+                                       Height="19"
+                                       Margin="0,0,6,0"
+                                       VerticalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       SnapsToDevicePixels="True" />
+
+                                <TextBlock Text="CoconutReminder"
+                                           FontSize="13.2"
+                                           FontWeight="SemiBold"
+                                           Foreground="#3B312B"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <Border Background="#EFE7D9"
+                                        CornerRadius="6"
+                                        Padding="5,1.5"
+                                        Margin="6,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse x:Name="ApiStatusDot"
+                                                 Width="6"
+                                                 Height="6"
+                                                 Fill="#7FA17B"
+                                                 Margin="0,0.5,4,0"
+                                                 VerticalAlignment="Center" />
+                                        <TextBlock x:Name="PortBadgeText"
+                                                   Text=":17890"
+                                                   FontSize="10"
+                                                   FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                   Foreground="#7C6E60"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Margin="4,0,0,0">
+                                <Button x:Name="TopmostButton"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Width="26"
+                                        Height="26"
+                                        Content="📌"
+                                        ToolTip="窗口置顶"
+                                        automation:AutomationProperties.Name="窗口置顶"
+                                        Click="TopmostButton_Click"
+                                        Margin="0,0,2,0" />
+                                <Button x:Name="SettingsButton"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Width="26"
+                                        Height="26"
+                                        ToolTip="配置管理（标签与项目）"
+                                        automation:AutomationProperties.Name="配置管理"
+                                        Click="SettingsButton_Click"
+                                        Margin="0,0,2,0">
+                                    <Canvas Width="14" Height="14" IsHitTestVisible="False">
+                                        <Line X1="1.5" Y1="3.5" X2="12.5" Y2="3.5" Stroke="#7A6C5E" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Ellipse Width="3.6" Height="3.6" Fill="#FCF9F2" Stroke="#7A6C5E" StrokeThickness="1.35" Canvas.Left="3.2" Canvas.Top="1.7" />
+                                        <Line X1="1.5" Y1="7.0" X2="12.5" Y2="7.0" Stroke="#7A6C5E" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Ellipse Width="3.6" Height="3.6" Fill="#FCF9F2" Stroke="#7A6C5E" StrokeThickness="1.35" Canvas.Left="7.4" Canvas.Top="5.2" />
+                                        <Line X1="1.5" Y1="10.5" X2="12.5" Y2="10.5" Stroke="#7A6C5E" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Ellipse Width="3.6" Height="3.6" Fill="#FCF9F2" Stroke="#7A6C5E" StrokeThickness="1.35" Canvas.Left="4.6" Canvas.Top="8.7" />
+                                    </Canvas>
+                                </Button>
+                                <Button x:Name="AddTaskButton"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Width="26"
+                                        Height="26"
+                                        Content="＋"
+                                        FontSize="14.5"
+                                        FontWeight="SemiBold"
+                                        ToolTip="手动添加任务"
+                                        automation:AutomationProperties.Name="手动添加任务"
+                                        Click="AddTaskButton_Click"
+                                        Margin="0,0,2,0" />
+                                <Button x:Name="MinimizeTrayButton"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Width="26"
+                                        Height="26"
+                                        Content="✕"
+                                        FontSize="11.5"
+                                        ToolTip="最小化到系统托盘"
+                                        automation:AutomationProperties.Name="最小化到系统托盘"
+                                        Click="MinimizeTrayButton_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Row 1: Dynamic Project Filter Capsule Bar -->
+                    <Border Grid.Row="1"
+                            Padding="12,8,12,6"
+                            Background="Transparent"
+                            MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                        <WrapPanel x:Name="FilterPillsPanel"
+                                   Orientation="Horizontal" />
+                    </Border>
+
+                    <!-- Row 2: Floating Bubbles Canvas -->
+                    <Grid Grid.Row="2" ClipToBounds="True">
+                        <Canvas x:Name="BubbleCanvas"
+                                Background="Transparent"
+                                ClipToBounds="True"
+                                SizeChanged="BubbleCanvas_SizeChanged"
+                                MouseLeftButtonDown="BubbleCanvas_MouseLeftButtonDown" />
+
+                        <!-- Empty state when no active tasks -->
+                        <StackPanel x:Name="EmptyStatePanel"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Opacity="0.88">
+                            <Grid Width="92" Height="92" HorizontalAlignment="Center" Margin="0,0,0,12">
+                                <Ellipse Stroke="#DFD2BE" StrokeThickness="1.2" StrokeDashArray="4,4" />
+                                <Ellipse Width="58" Height="58" Fill="#EFE7D9" Opacity="0.76" />
+                                <Ellipse Width="20" Height="20" Fill="#E2E7EA" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,14,0,0" />
+                                <Ellipse Width="14" Height="14" Fill="#E3EAE0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,18" />
+                                <TextBlock Text="🫧" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.72" />
+                            </Grid>
+                            <TextBlock x:Name="EmptyTitleText"
+                                       Text="暂无进行中任务"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="#3B312B"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="等待本地 API 推送，或点击右上角 ＋ 添加"
+                                       FontSize="11.5"
+                                       Foreground="#87796B"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,4,0,0" />
+                        </StackPanel>
+
+                        <!-- Hover Detail Popover Layer -->
+                        <Canvas x:Name="PopoverCanvas"
+                                Background="{x:Null}"
+                                ClipToBounds="False">
+                            <Grid x:Name="HoverCard"
+                                  Width="268"
+                                  Visibility="Collapsed"
+                                  MouseEnter="HoverCard_MouseEnter"
+                                  MouseLeave="HoverCard_MouseLeave">
+                                <!-- Sibling shadow layer underneath HoverCard text (#4A3A2A warm shadow) -->
+                                <Border Background="#F5FCF9F2"
+                                        CornerRadius="14"
+                                        IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#4A3A2A"
+                                                          BlurRadius="18"
+                                                          ShadowDepth="4"
+                                                          Direction="270"
+                                                          Opacity="0.16" />
+                                    </Border.Effect>
+                                </Border>
+
+                                <Border Background="#F5FCF9F2"
+                                        BorderBrush="#DFD2BE"
+                                        BorderThickness="1.1"
+                                        CornerRadius="14"
+                                        Padding="12,10"
+                                        RenderOptions.ClearTypeHint="Enabled">
+                                    <StackPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="HoverRepoBadge"
+                                                    CornerRadius="6"
+                                                    Padding="7,2"
+                                                    Margin="0,0,5,0">
+                                                <TextBlock x:Name="HoverRepoText"
+                                                           FontSize="10"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                            <Border x:Name="HoverTagBadge"
+                                                    CornerRadius="6"
+                                                    Padding="6,2"
+                                                    Margin="0,0,5,0"
+                                                    BorderThickness="1"
+                                                    Visibility="Collapsed">
+                                                <TextBlock x:Name="HoverTagText"
+                                                           FontSize="9.5"
+                                                           FontWeight="Bold" />
+                                            </Border>
+                                            <Border x:Name="HoverStatusBadge"
+                                                    CornerRadius="6"
+                                                    Padding="6,2"
+                                                    Background="#EFE7D9">
+                                                <TextBlock x:Name="HoverStatusText"
+                                                           FontSize="10"
+                                                           FontWeight="Medium"
+                                                           Foreground="#7C6E60" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="HoverElapsedText"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="10.5"
+                                                   Foreground="#87796B" />
+                                    </Grid>
+
+                                    <TextBlock x:Name="HoverTitleText"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="#3B312B"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,4" />
+
+                                    <TextBlock x:Name="HoverDetailText"
+                                               FontSize="11.5"
+                                               Foreground="#6D5F52"
+                                               TextWrapping="Wrap"
+                                               MaxHeight="68"
+                                               TextTrimming="CharacterEllipsis"
+                                               Margin="0,0,0,6" />
+
+                                    <TextBlock x:Name="HoverMetaText"
+                                               FontSize="10.5"
+                                               Foreground="#87796B"
+                                               Margin="0,0,0,8" />
+
+                                    <Button x:Name="HoverOpenUrlButton"
+                                            Style="{StaticResource ActionPillButtonStyle}"
+                                            Content="↗ 打开关联链接"
+                                            Background="#F0E8DA"
+                                            BorderBrush="#DDD0BC"
+                                            Foreground="#5F5144"
+                                            Margin="0,0,0,8"
+                                            Visibility="Collapsed"
+                                            Click="HoverOpenUrlButton_Click" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Button Grid.Column="0"
+                                                Style="{StaticResource ActionPillButtonStyle}"
+                                                Content="✓ 完成归档"
+                                                Background="#E5EFE3"
+                                                BorderBrush="#C4D8C1"
+                                                Foreground="#486846"
+                                                Click="HoverCompleteButton_Click" />
+
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource ActionPillButtonStyle}"
+                                                Content="✕ 标记失败"
+                                                Background="#F3E2DE"
+                                                BorderBrush="#DEC0B9"
+                                                Foreground="#8F4437"
+                                                Click="HoverFailButton_Click" />
+                                    </Grid>
+                                </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Canvas>
+                    </Grid>
+
+                    <!-- Row 3: Slim Bottom Archive Trigger Bar (#F1E9DA, top border #E3D7C4, text #7C6E60) -->
+                    <Border x:Name="ArchiveTriggerBar"
+                            Grid.Row="3"
+                            Background="#F1E9DA"
+                            BorderBrush="#E3D7C4"
+                            BorderThickness="0,1,0,0"
+                            Cursor="Hand"
+                            MouseLeftButtonUp="ArchiveTriggerBar_MouseLeftButtonUp">
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <TextBlock x:Name="ArchiveTriggerText"
+                                       Text="⌃ 已归档 (0)"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"
+                                       Foreground="#7C6E60" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Slide-up Archive Drawer Overlay (Hidden by default) -->
+                <Grid x:Name="ArchiveOverlay" Visibility="Collapsed">
+                    <Rectangle x:Name="ArchiveScrim"
+                               Fill="#3C3B312B"
+                               Opacity="0"
+                               MouseLeftButtonDown="ArchiveScrim_MouseLeftButtonDown" />
+
+                    <Grid x:Name="ArchiveDrawer"
+                          VerticalAlignment="Bottom"
+                          Height="430">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="ArchiveDrawerTranslate" Y="450" />
+                        </Grid.RenderTransform>
+
+                        <!-- Sibling shadow layer underneath drawer content (#4A3A2A warm shadow) -->
+                        <Border CornerRadius="18,18,0,0"
+                                Background="#FAFAF5EC"
+                                IsHitTestVisible="False">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#4A3A2A"
+                                                  BlurRadius="20"
+                                                  ShadowDepth="4"
+                                                  Direction="90"
+                                                  Opacity="0.16" />
+                            </Border.Effect>
+                        </Border>
+
+                        <Border CornerRadius="18,18,0,0"
+                                Background="#FAFAF5EC"
+                                BorderBrush="#DED1BC"
+                                BorderThickness="0,1.2,0,0"
+                                Padding="14,7,14,12"
+                                RenderOptions.ClearTypeHint="Enabled">
+                            <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Drawer Handle (#D2C4AE) -->
+                            <Border Grid.Row="0"
+                                    Width="34"
+                                    Height="3.5"
+                                    CornerRadius="2"
+                                    Background="#D2C4AE"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,0,0,7" />
+
+                            <!-- Drawer Header -->
+                            <Grid Grid.Row="1" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="ArchiveHeaderTitle"
+                                               Text="已归档 (0)"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#3B312B" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="ClearArchiveButton"
+                                            Style="{StaticResource ActionPillButtonStyle}"
+                                            Content="清空已归档"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Background="#F0E8DA"
+                                            BorderBrush="#E3D7C4"
+                                            Foreground="#7C6E60"
+                                            Margin="0,0,6,0"
+                                            Click="ClearArchiveButton_Click" />
+
+                                    <Button Style="{StaticResource ActionPillButtonStyle}"
+                                            Content="⌄ 收起"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Background="#EDE3D2"
+                                            BorderBrush="#D8C9B2"
+                                            Foreground="#3B312B"
+                                            Click="CloseArchiveButton_Click" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Search Box (#F4EDE0 / #E0D3BF) -->
+                            <Grid Grid.Row="2" Margin="0,0,0,8">
+                                <TextBox x:Name="ArchiveSearchBox"
+                                         Style="{StaticResource WarmTextBoxStyle}"
+                                         TextChanged="ArchiveSearchBox_TextChanged" />
+                                <TextBlock x:Name="ArchiveSearchPlaceholder"
+                                           Text="搜索任务名、项目、来源或说明..."
+                                           FontSize="11.5"
+                                           Foreground="#87796B"
+                                           IsHitTestVisible="False"
+                                           VerticalAlignment="Center"
+                                           Margin="11,0,0,0" />
+                            </Grid>
+
+                            <!-- Compact Strip List -->
+                            <ScrollViewer Grid.Row="3"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <ItemsControl x:Name="ArchiveItemsControl" />
+                                    <TextBlock x:Name="ArchiveEmptyText"
+                                               Text="暂无归档任务"
+                                               FontSize="12"
+                                               Foreground="#87796B"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,36,0,0"
+                                               Visibility="Collapsed" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- Manual Add Task Modal Overlay -->
+                <Grid x:Name="AddTaskOverlay" Visibility="Collapsed">
+                    <Rectangle Fill="#403B312B"
+                               MouseLeftButtonDown="AddTaskScrim_MouseLeftButtonDown" />
+
+                    <Grid Width="316"
+                          VerticalAlignment="Center"
+                          HorizontalAlignment="Center">
+                        <!-- Sibling shadow layer underneath modal content (#4A3A2A warm shadow) -->
+                        <Border Background="#F5FCF9F2"
+                                CornerRadius="16"
+                                IsHitTestVisible="False">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#4A3A2A"
+                                                  BlurRadius="22"
+                                                  ShadowDepth="6"
+                                                  Direction="270"
+                                                  Opacity="0.20" />
+                            </Border.Effect>
+                        </Border>
+
+                        <Border Background="#F5FCF9F2"
+                                BorderBrush="#DFD2BE"
+                                BorderThickness="1.2"
+                                CornerRadius="16"
+                                Padding="16,14"
+                                RenderOptions.ClearTypeHint="Enabled">
+                            <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <TextBlock Text="添加任务气泡"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="#3B312B"
+                                           VerticalAlignment="Center" />
+                                <Button Style="{StaticResource IconButtonStyle}"
+                                        HorizontalAlignment="Right"
+                                        Content="✕"
+                                        FontSize="11"
+                                        Click="CancelAddTask_Click" />
+                            </Grid>
+
+                            <TextBlock Text="项目（支持自由输入短名或本地路径）"
+                                       FontSize="11.5"
+                                       Foreground="#87796B"
+                                       Margin="0,0,0,4" />
+                            <ComboBox x:Name="AddRepoCombo"
+                                      IsEditable="True"
+                                      Height="32"
+                                      Margin="0,0,0,10"
+                                      FontSize="12"
+                                      Foreground="#3B312B"
+                                      Background="#F4EDE0"
+                                      BorderBrush="#E0D3BF" />
+
+                            <TextBlock Text="任务名称"
+                                       FontSize="11.5"
+                                       Foreground="#87796B"
+                                       Margin="0,0,0,4" />
+                            <TextBox x:Name="AddNameBox"
+                                     Style="{StaticResource WarmTextBoxStyle}"
+                                     Margin="0,0,0,10"
+                                     KeyDown="AddNameBox_KeyDown" />
+
+                            <TextBlock Text="详情说明（可选）"
+                                       FontSize="11.5"
+                                       Foreground="#87796B"
+                                       Margin="0,0,0,4" />
+                            <TextBox x:Name="AddDetailBox"
+                                     Style="{StaticResource WarmTextBoxStyle}"
+                                     Height="54"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalContentAlignment="Top"
+                                     Margin="0,0,0,10" />
+
+                            <TextBlock Text="初始状态"
+                                       FontSize="11.5"
+                                       Foreground="#87796B"
+                                       Margin="0,0,0,4" />
+                            <ComboBox x:Name="AddStatusCombo"
+                                      Height="32"
+                                      Margin="0,0,0,10"
+                                      FontSize="12"
+                                      Foreground="#3B312B"
+                                      Background="#F4EDE0"
+                                      BorderBrush="#E0D3BF">
+                                <ComboBoxItem Content="进行中 (running)" Tag="running" IsSelected="True" />
+                                <ComboBoxItem Content="排队中 (queued)" Tag="queued" />
+                                <ComboBoxItem Content="等待/阻塞 (blocked)" Tag="blocked" />
+                            </ComboBox>
+
+                            <TextBlock Text="标签类型"
+                                       FontSize="11.5"
+                                       Foreground="#87796B"
+                                       Margin="0,0,0,4" />
+                            <ComboBox x:Name="AddTagCombo"
+                                      Height="32"
+                                      Margin="0,0,0,10"
+                                      FontSize="12"
+                                      Foreground="#3B312B"
+                                      Background="#F4EDE0"
+                                      BorderBrush="#E0D3BF" />
+
+                            <TextBlock Text="关联链接 URL（可选）"
+                                       FontSize="11.5"
+                                       Foreground="#87796B"
+                                       Margin="0,0,0,4" />
+                            <TextBox x:Name="AddUrlBox"
+                                     Style="{StaticResource WarmTextBoxStyle}"
+                                     Margin="0,0,0,10" />
+
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <Button Grid.Column="0"
+                                        Style="{StaticResource ActionPillButtonStyle}"
+                                        Content="取消"
+                                        Background="#F0E8DA"
+                                        BorderBrush="#E3D7C4"
+                                        Foreground="#6D5F52"
+                                        Click="CancelAddTask_Click" />
+
+                                <Button Grid.Column="2"
+                                        Style="{StaticResource ActionPillButtonStyle}"
+                                        Content="添加气泡"
+                                        Background="#4A3F37"
+                                        BorderBrush="#4A3F37"
+                                        Foreground="#FAF5EC"
+                                        Click="ConfirmAddTask_Click" />
+                            </Grid>
+                        </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- Unified Settings Modal Overlay (Two Tabs: 标签 / 项目 + 打开配置目录) -->
+                <Grid x:Name="SettingsOverlay" Visibility="Collapsed">
+                    <Rectangle Fill="#403B312B"
+                               MouseLeftButtonDown="SettingsScrim_MouseLeftButtonDown" />
+
+                    <Grid Width="354"
+                          MaxHeight="612"
+                          VerticalAlignment="Center"
+                          HorizontalAlignment="Center">
+                        <!-- Sibling shadow layer isolated from text subtree for PerMonitorV2 ClearType sharpness -->
+                        <Border Background="#FCF9F2"
+                                CornerRadius="16"
+                                IsHitTestVisible="False">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#4A3A2A"
+                                                  BlurRadius="22"
+                                                  ShadowDepth="6"
+                                                  Direction="270"
+                                                  Opacity="0.20" />
+                            </Border.Effect>
+                        </Border>
+
+                        <Border Background="#FCF9F2"
+                                BorderBrush="#DFD2BE"
+                                BorderThickness="1.2"
+                                CornerRadius="16"
+                                Padding="14,12"
+                                RenderOptions.ClearTypeHint="Enabled">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Row 0: Header + Open Config Dir + Close -->
+                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="配置管理"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#3B312B"
+                                                   VerticalAlignment="Center" />
+                                        <Border Background="#EFE7D9"
+                                                CornerRadius="6"
+                                                Padding="6,1.5"
+                                                Margin="7,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock x:Name="SettingsCountText"
+                                                       Text="1 项"
+                                                       FontSize="10"
+                                                       FontWeight="Medium"
+                                                       Foreground="#7C6E60" />
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center">
+                                        <Button x:Name="OpenConfigDirButton"
+                                                Style="{StaticResource ActionPillButtonStyle}"
+                                                Content="打开配置目录"
+                                                Padding="8,3"
+                                                FontSize="10.5"
+                                                Background="#F0E8DA"
+                                                BorderBrush="#DDD0BC"
+                                                Foreground="#5B4D40"
+                                                ToolTip="在文件资源管理器中打开本地数据与配置目录"
+                                                automation:AutomationProperties.Name="打开配置目录"
+                                                Margin="0,0,5,0"
+                                                Click="OpenConfigDirButton_Click" />
+                                        <Button Style="{StaticResource IconButtonStyle}"
+                                                Width="26"
+                                                Height="26"
+                                                Content="✕"
+                                                FontSize="11"
+                                                ToolTip="关闭"
+                                                Click="CloseSettings_Click" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Row 1: Warm Beige Two-Tab Segmented Switcher -->
+                                <Border Grid.Row="1"
+                                        Background="#EFE7D9"
+                                        BorderBrush="#E3D7C4"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="3"
+                                        Margin="0,0,0,9">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="4" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Button x:Name="TagsTabButton"
+                                                Grid.Column="0"
+                                                Style="{StaticResource ActionPillButtonStyle}"
+                                                Content="标签"
+                                                Padding="0,4.5"
+                                                FontSize="11.5"
+                                                automation:AutomationProperties.Name="标签"
+                                                Click="TagsTabButton_Click" />
+
+                                        <Button x:Name="ReposTabButton"
+                                                Grid.Column="2"
+                                                Style="{StaticResource ActionPillButtonStyle}"
+                                                Content="项目"
+                                                Padding="0,4.5"
+                                                FontSize="11.5"
+                                                automation:AutomationProperties.Name="项目"
+                                                Click="ReposTabButton_Click" />
+                                    </Grid>
+                                </Border>
+
+                                <!-- Row 2: Active Tab Body -->
+                                <ScrollViewer Grid.Row="2"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <Grid>
+                                        <!-- TAB 1: Tags Manager Panel -->
+                                        <StackPanel x:Name="TagsTabPanel" Visibility="Visible">
+                                            <!-- Configured Tag List -->
+                                            <StackPanel Margin="0,0,0,8">
+                                                <TextBlock Text="已配置标签（点击选中编辑）"
+                                                           FontSize="11"
+                                                           Foreground="#87796B"
+                                                           Margin="0,0,0,4" />
+                                                <Border Background="#F6F0E4"
+                                                        BorderBrush="#E6DAC7"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10"
+                                                        Padding="6,5">
+                                                    <ScrollViewer MaxHeight="104"
+                                                                  VerticalScrollBarVisibility="Auto"
+                                                                  HorizontalScrollBarVisibility="Disabled">
+                                                        <StackPanel>
+                                                            <ItemsControl x:Name="TagManagerListControl" />
+                                                            <TextBlock x:Name="TagManagerEmptyText"
+                                                                       Text="暂无自定义标签，可在下方新增"
+                                                                       FontSize="11.5"
+                                                                       Foreground="#87796B"
+                                                                       HorizontalAlignment="Center"
+                                                                       Margin="0,12"
+                                                                       Visibility="Collapsed" />
+                                                        </StackPanel>
+                                                    </ScrollViewer>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <Border Height="1"
+                                                    Background="#EAE0CF"
+                                                    Margin="0,0,0,8" />
+
+                                            <Grid Margin="0,0,0,6">
+                                                <TextBlock x:Name="TagFormModeText"
+                                                           Text="新增标签"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#3B312B"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock x:Name="TagFormHintText"
+                                                           Text="纯文字胶囊 · 保存即时生效"
+                                                           FontSize="10.5"
+                                                           Foreground="#87796B"
+                                                           HorizontalAlignment="Right"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,7">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="显示标签 (Label)"
+                                                               FontSize="11"
+                                                               Foreground="#87796B"
+                                                               Margin="0,0,0,3" />
+                                                    <TextBox x:Name="TagLabelBox"
+                                                             Style="{StaticResource WarmTextBoxStyle}"
+                                                             Padding="8,5"
+                                                             TextChanged="TagLabelBox_TextChanged" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="标识 Key (kind)"
+                                                               FontSize="11"
+                                                               Foreground="#87796B"
+                                                               Margin="0,0,0,3" />
+                                                    <TextBox x:Name="TagKeyBox"
+                                                             Style="{StaticResource WarmTextBoxStyle}"
+                                                             Padding="8,5"
+                                                             FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                             TextChanged="TagKeyBox_TextChanged" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <TextBlock Text="标签颜色（任意 #RGB / #RRGGBB）"
+                                                       FontSize="11"
+                                                       Foreground="#87796B"
+                                                       Margin="0,0,0,3" />
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border x:Name="TagColorSwatchPreview"
+                                                        Grid.Column="0"
+                                                        Width="28"
+                                                        Height="28"
+                                                        CornerRadius="8"
+                                                        Background="#C97E6D"
+                                                        BorderBrush="#D6C8B4"
+                                                        BorderThickness="1"
+                                                        Margin="0,0,7,0"
+                                                        VerticalAlignment="Center" />
+
+                                                <TextBox x:Name="TagColorBox"
+                                                         Grid.Column="1"
+                                                         Style="{StaticResource WarmTextBoxStyle}"
+                                                         Padding="8,4.5"
+                                                         FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                         Text="#C97E6D"
+                                                         Margin="0,0,7,0"
+                                                         TextChanged="TagColorBox_TextChanged" />
+
+                                                <Button x:Name="TagColorPickerButton"
+                                                        Grid.Column="2"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="取色器"
+                                                        Padding="10,4.5"
+                                                        Background="#F0E8DA"
+                                                        BorderBrush="#DDD0BC"
+                                                        Foreground="#5B4D40"
+                                                        Click="TagColorPickerButton_Click" />
+                                            </Grid>
+
+                                            <!-- 8 Morandi preset swatch dots -->
+                                            <WrapPanel x:Name="TagPresetColorsPanel"
+                                                       Orientation="Horizontal"
+                                                       Margin="0,0,0,7" />
+
+                                            <CheckBox x:Name="TagHighlightRingCheckBox"
+                                                      Content="开启外双环强调（双环描边 + 柔呼吸光晕）"
+                                                      FontSize="11.5"
+                                                      Foreground="#5B4D40"
+                                                      Margin="0,0,0,7"
+                                                      Checked="TagFormPreviewTrigger_Changed"
+                                                      Unchecked="TagFormPreviewTrigger_Changed" />
+
+                                            <!-- Real-time capsule + double ring preview strip -->
+                                            <Border Background="#F6F0E4"
+                                                    BorderBrush="#E6DAC7"
+                                                    BorderThickness="1"
+                                                    CornerRadius="10"
+                                                    Padding="10,6"
+                                                    Margin="0,0,0,6">
+                                                <Grid>
+                                                    <TextBlock Text="实时预览"
+                                                               FontSize="11"
+                                                               Foreground="#87796B"
+                                                               VerticalAlignment="Center" />
+                                                    <StackPanel Orientation="Horizontal"
+                                                                HorizontalAlignment="Right"
+                                                                VerticalAlignment="Center">
+                                                        <Grid Width="26"
+                                                              Height="26"
+                                                              Margin="0,0,9,0"
+                                                              ClipToBounds="False"
+                                                              VerticalAlignment="Center">
+                                                            <Ellipse x:Name="TagPreviewGlowRing"
+                                                                     Margin="-4"
+                                                                     Opacity="0.22"
+                                                                     Visibility="Collapsed"
+                                                                     IsHitTestVisible="False" />
+                                                            <Ellipse x:Name="TagPreviewDoubleRing"
+                                                                     Margin="-1.5"
+                                                                     StrokeThickness="1.5"
+                                                                     Opacity="0.78"
+                                                                     Visibility="Collapsed"
+                                                                     IsHitTestVisible="False" />
+                                                            <Ellipse Margin="2"
+                                                                     Fill="#ECEFEA"
+                                                                     Stroke="#CFD8DD"
+                                                                     StrokeThickness="1" />
+                                                        </Grid>
+
+                                                        <Border x:Name="TagPreviewBadge"
+                                                                CornerRadius="8"
+                                                                Padding="6.5,2"
+                                                                BorderThickness="1"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock x:Name="TagPreviewBadgeText"
+                                                                       Text="MR"
+                                                                       FontSize="10"
+                                                                       FontWeight="Bold"
+                                                                       MaxWidth="96"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                        </Border>
+
+                                                        <TextBlock x:Name="TagPreviewRingText"
+                                                                   Text="双环"
+                                                                   FontSize="10"
+                                                                   Foreground="#87796B"
+                                                                   Margin="7,0,0,0"
+                                                                   VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <TextBlock x:Name="TagFormErrorText"
+                                                       FontSize="10.5"
+                                                       Foreground="#B55343"
+                                                       TextWrapping="Wrap"
+                                                       Margin="2,0,2,5"
+                                                       Visibility="Collapsed" />
+
+                                            <!-- Tag Footer Actions -->
+                                            <Grid Margin="0,3,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="7" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="7" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Button Grid.Column="0"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="重置新建"
+                                                        Padding="10,5"
+                                                        Background="#F0E8DA"
+                                                        BorderBrush="#E3D7C4"
+                                                        Foreground="#6D5F52"
+                                                        Click="ResetTagForm_Click" />
+
+                                                <Button Grid.Column="2"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="关闭"
+                                                        Padding="12,5"
+                                                        Background="#F0E8DA"
+                                                        BorderBrush="#E3D7C4"
+                                                        Foreground="#6D5F52"
+                                                        Click="CloseSettings_Click" />
+
+                                                <Button x:Name="TagSaveButton"
+                                                        Grid.Column="4"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="保存 / 新增"
+                                                        Background="#4A3F37"
+                                                        BorderBrush="#4A3F37"
+                                                        Foreground="#FAF5EC"
+                                                        Click="SaveTagButton_Click" />
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- TAB 2: Projects (Repos) Manager Panel -->
+                                        <StackPanel x:Name="ReposTabPanel" Visibility="Collapsed">
+                                            <!-- Configured Project List -->
+                                            <StackPanel Margin="0,0,0,8">
+                                                <TextBlock Text="已配置项目（点击选中编辑 · 未配置项目自动动态配色）"
+                                                           FontSize="10.5"
+                                                           Foreground="#87796B"
+                                                           Margin="0,0,0,4" />
+                                                <Border Background="#F6F0E4"
+                                                        BorderBrush="#E6DAC7"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10"
+                                                        Padding="6,5">
+                                                    <ScrollViewer MaxHeight="112"
+                                                                  VerticalScrollBarVisibility="Auto"
+                                                                  HorizontalScrollBarVisibility="Disabled">
+                                                        <StackPanel>
+                                                            <ItemsControl x:Name="RepoManagerListControl" />
+                                                            <TextBlock x:Name="RepoManagerEmptyText"
+                                                                       Text="暂无已配置项目（零配置下仍可接收任意项目任务）"
+                                                                       FontSize="11"
+                                                                       Foreground="#87796B"
+                                                                       HorizontalAlignment="Center"
+                                                                       Margin="0,12"
+                                                                       Visibility="Collapsed" />
+                                                        </StackPanel>
+                                                    </ScrollViewer>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <Border Height="1"
+                                                    Background="#EAE0CF"
+                                                    Margin="0,0,0,7" />
+
+                                            <Grid Margin="0,0,0,6">
+                                                <TextBlock x:Name="RepoFormModeText"
+                                                           Text="新增项目"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#3B312B"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock x:Name="RepoFormHintText"
+                                                           Text="自定义配色与别名 · 即时生效"
+                                                           FontSize="10.5"
+                                                           Foreground="#87796B"
+                                                           HorizontalAlignment="Right"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="项目标识 Key"
+                                                               FontSize="11"
+                                                               Foreground="#87796B"
+                                                               Margin="0,0,0,3" />
+                                                    <TextBox x:Name="RepoKeyBox"
+                                                             Style="{StaticResource WarmTextBoxStyle}"
+                                                             Padding="8,4.5"
+                                                             FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                             TextChanged="RepoKeyBox_TextChanged" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="显示名称"
+                                                               FontSize="11"
+                                                               Foreground="#87796B"
+                                                               Margin="0,0,0,3" />
+                                                    <TextBox x:Name="RepoDisplayNameBox"
+                                                             Style="{StaticResource WarmTextBoxStyle}"
+                                                             Padding="8,4.5"
+                                                             TextChanged="RepoDisplayNameBox_TextChanged" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <TextBlock Text="别名 / 路径（逗号或换行分隔，可选）"
+                                                       FontSize="11"
+                                                       Foreground="#87796B"
+                                                       Margin="0,0,0,3" />
+                                            <TextBox x:Name="RepoAliasesBox"
+                                                     Style="{StaticResource WarmTextBoxStyle}"
+                                                     Padding="8,4.5"
+                                                     Height="38"
+                                                     AcceptsReturn="True"
+                                                     TextWrapping="Wrap"
+                                                     VerticalContentAlignment="Top"
+                                                     VerticalScrollBarVisibility="Auto"
+                                                     FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                     FontSize="11"
+                                                     Margin="0,0,0,6" />
+
+                                            <TextBlock Text="项目颜色（任意 #RGB / #RRGGBB）"
+                                                       FontSize="11"
+                                                       Foreground="#87796B"
+                                                       Margin="0,0,0,3" />
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border x:Name="RepoColorSwatchPreview"
+                                                        Grid.Column="0"
+                                                        Width="28"
+                                                        Height="28"
+                                                        CornerRadius="8"
+                                                        Background="#7E93A6"
+                                                        BorderBrush="#D6C8B4"
+                                                        BorderThickness="1"
+                                                        Margin="0,0,7,0"
+                                                        VerticalAlignment="Center" />
+
+                                                <TextBox x:Name="RepoColorBox"
+                                                         Grid.Column="1"
+                                                         Style="{StaticResource WarmTextBoxStyle}"
+                                                         Padding="8,4.5"
+                                                         FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                         Text="#7E93A6"
+                                                         Margin="0,0,7,0"
+                                                         TextChanged="RepoColorBox_TextChanged" />
+
+                                                <Button x:Name="RepoColorPickerButton"
+                                                        Grid.Column="2"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="取色器"
+                                                        Padding="10,4.5"
+                                                        Background="#F0E8DA"
+                                                        BorderBrush="#DDD0BC"
+                                                        Foreground="#5B4D40"
+                                                        Click="RepoColorPickerButton_Click" />
+                                            </Grid>
+
+                                            <!-- 8 Warm Morandi preset swatch dots -->
+                                            <WrapPanel x:Name="RepoPresetColorsPanel"
+                                                       Orientation="Horizontal"
+                                                       Margin="0,0,0,6" />
+
+                                            <CheckBox x:Name="RepoPinnedCheckBox"
+                                                      Content="常驻顶栏筛选（即使暂无进行中任务也显示）"
+                                                      FontSize="11.5"
+                                                      Foreground="#5B4D40"
+                                                      Margin="0,0,0,6"
+                                                      Checked="RepoFormPreviewTrigger_Changed"
+                                                      Unchecked="RepoFormPreviewTrigger_Changed" />
+
+                                            <!-- Real-time Repo Bubble + Capsule Preview Strip -->
+                                            <Border Background="#F6F0E4"
+                                                    BorderBrush="#E6DAC7"
+                                                    BorderThickness="1"
+                                                    CornerRadius="10"
+                                                    Padding="10,6"
+                                                    Margin="0,0,0,5">
+                                                <Grid>
+                                                    <TextBlock Text="实时预览"
+                                                               FontSize="11"
+                                                               Foreground="#87796B"
+                                                               VerticalAlignment="Center" />
+                                                    <StackPanel Orientation="Horizontal"
+                                                                HorizontalAlignment="Right"
+                                                                VerticalAlignment="Center">
+                                                        <Grid Width="24"
+                                                              Height="24"
+                                                              Margin="0,0,8,0"
+                                                              ClipToBounds="False"
+                                                              VerticalAlignment="Center">
+                                                            <Ellipse x:Name="RepoPreviewGlow"
+                                                                     Margin="-3"
+                                                                     Opacity="0.22"
+                                                                     IsHitTestVisible="False" />
+                                                            <Ellipse x:Name="RepoPreviewDisc"
+                                                                     Margin="1.5"
+                                                                     StrokeThickness="1.6" />
+                                                        </Grid>
+
+                                                        <Border x:Name="RepoPreviewBadge"
+                                                                CornerRadius="8"
+                                                                Padding="7,2"
+                                                                BorderThickness="1"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock x:Name="RepoPreviewBadgeText"
+                                                                       Text="web-app"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold"
+                                                                       MaxWidth="104"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                        </Border>
+
+                                                        <TextBlock x:Name="RepoPreviewPinnedText"
+                                                                   Text="动态"
+                                                                   FontSize="10"
+                                                                   Foreground="#87796B"
+                                                                   Margin="7,0,0,0"
+                                                                   VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <TextBlock x:Name="RepoFormErrorText"
+                                                       FontSize="10.5"
+                                                       Foreground="#B55343"
+                                                       TextWrapping="Wrap"
+                                                       Margin="2,0,2,5"
+                                                       Visibility="Collapsed" />
+
+                                            <!-- Repo Footer Actions -->
+                                            <Grid Margin="0,3,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="7" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="7" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Button Grid.Column="0"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="重置新建"
+                                                        Padding="10,5"
+                                                        Background="#F0E8DA"
+                                                        BorderBrush="#E3D7C4"
+                                                        Foreground="#6D5F52"
+                                                        Click="ResetRepoForm_Click" />
+
+                                                <Button Grid.Column="2"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="关闭"
+                                                        Padding="12,5"
+                                                        Background="#F0E8DA"
+                                                        BorderBrush="#E3D7C4"
+                                                        Foreground="#6D5F52"
+                                                        Click="CloseSettings_Click" />
+
+                                                <Button x:Name="RepoSaveButton"
+                                                        Grid.Column="4"
+                                                        Style="{StaticResource ActionPillButtonStyle}"
+                                                        Content="保存 / 新增"
+                                                        Background="#4A3F37"
+                                                        BorderBrush="#4A3F37"
+                                                        Foreground="#FAF5EC"
+                                                        Click="SaveRepoButton_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Invisible Resize Grips for smooth borderless resizing -->
+        <Thumb HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="6" Margin="0,12,0,12" Opacity="0" Cursor="SizeWE" DragDelta="ResizeLeft_DragDelta" />
+        <Thumb HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="6" Margin="0,12,0,12" Opacity="0" Cursor="SizeWE" DragDelta="ResizeRight_DragDelta" />
+        <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="6" Margin="12,0,12,0" Opacity="0" Cursor="SizeNS" DragDelta="ResizeTop_DragDelta" />
+        <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="6" Margin="12,0,12,0" Opacity="0" Cursor="SizeNS" DragDelta="ResizeBottom_DragDelta" />
+        <Thumb HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Opacity="0" Cursor="SizeNWSE" DragDelta="ResizeTopLeft_DragDelta" />
+        <Thumb HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Opacity="0" Cursor="SizeNESW" DragDelta="ResizeTopRight_DragDelta" />
+        <Thumb HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Opacity="0" Cursor="SizeNESW" DragDelta="ResizeBottomLeft_DragDelta" />
+        <Thumb HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12" Opacity="0" Cursor="SizeNWSE" DragDelta="ResizeBottomRight_DragDelta" />
+    </Grid>
+</Window>

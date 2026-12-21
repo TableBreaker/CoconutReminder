@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "repos": [
+    {
+      "key": "web-app",
+      "displayName": "Web App",
+      "color": "#7E93A6",
+      "aliases": [
+        "D:\\workspace\\web-app",
+        "frontend",
+        "web_app"
+      ],
+      "pinned": true
+    },
+    {
+      "key": "api-server",
+      "displayName": "API Server",
+      "color": "#849B85",
+      "aliases": [
+        "D:\\workspace\\api-server",
+        "backend",
+        "api_server"
+      ],
+      "pinned": true
+    },
+    {
+      "key": "mobile-app",
+      "displayName": "Mobile App",
+      "color": "#A48996",
+      "aliases": [
+        "D:\\workspace\\mobile-app",
+        "mobile"
+      ],
+      "pinned": false
+    }
+  ]
+}
