@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -73,7 +72,7 @@ public partial class MainWindow : Window
         };
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
-        SizeChanged += (_, _) => { UpdateRoundedClip(); ScheduleWindowStateSave(); };
+        SizeChanged += (_, _) => ScheduleWindowStateSave();
         LocationChanged += (_, _) => ScheduleWindowStateSave();
         StateChanged += (_, _) => UpdateWindowChrome();
         Closing += MainWindow_Closing;
@@ -176,7 +175,6 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         _currentDpiScale = VisualTreeHelper.GetDpi(this);
-        UpdateRoundedClip();
         RefreshFiltersAndArchive();
         Board.Sync(_selectedRepo);
         PersistWindowState();
@@ -188,6 +186,7 @@ public partial class MainWindow : Window
         HwndSource.FromHwnd(hwnd)?.AddHook(WindowBoundsHelper.ConstrainMaximizedBounds);
         ShowInTaskbar = false;
         WindowBoundsHelper.ApplyToolWindowStyle(hwnd);
+        WindowBoundsHelper.ApplySquareWindowCorners(hwnd);
 
         if (_pendingInitialPhysicalBounds is ScreenRect physBounds)
         {
@@ -202,7 +201,6 @@ public partial class MainWindow : Window
     {
         base.OnDpiChanged(oldDpi, newDpi);
         _currentDpiScale = newDpi;
-        UpdateRoundedClip();
         ScheduleWindowStateSave();
     }
 
@@ -433,17 +431,6 @@ public partial class MainWindow : Window
         _pendingInitialPhysicalBounds = clamped.PhysicalBounds;
     }
 
-    private void UpdateRoundedClip()
-    {
-        if (ClippedContentGrid.ActualWidth > 0 && ClippedContentGrid.ActualHeight > 0)
-        {
-            ClippedContentGrid.Clip = new RectangleGeometry(
-                new Rect(0, 0, ClippedContentGrid.ActualWidth, ClippedContentGrid.ActualHeight),
-                WindowState == WindowState.Maximized ? 0 : 19,
-                WindowState == WindowState.Maximized ? 0 : 19);
-        }
-    }
-
     private void ApplyTopmostVisual(bool topmost)
     {
         if (topmost)
@@ -494,6 +481,7 @@ public partial class MainWindow : Window
             WindowState = WindowState.Maximized;
         }
         else WindowState = WindowState.Normal;
+        UpdateWindowChrome();
     }
 
     private void UpdateWindowChrome()
@@ -505,11 +493,7 @@ public partial class MainWindow : Window
         MaximizeIcon.Data = Geometry.Parse(maximized
             ? "M5,5 V2.5 H13.5 V11 H11 M2.5,5 H11 V13.5 H2.5 Z"
             : "M3,3 H13 V13 H3 Z");
-        ResizeGrips.Visibility = maximized ? Visibility.Collapsed : Visibility.Visible;
-        WindowFrame.Margin = new Thickness(maximized ? 0 : 10);
-        BoardBorder.CornerRadius = new CornerRadius(maximized ? 0 : 20);
-        BoardShadowBorder.Visibility = maximized ? Visibility.Collapsed : Visibility.Visible;
-        UpdateRoundedClip();
+        BoardBorder.BorderThickness = new Thickness(maximized ? 0 : 1);
     }
 
     private void TopmostButton_Click(object sender, RoutedEventArgs e)
@@ -521,56 +505,6 @@ public partial class MainWindow : Window
     private void MinimizeTrayButton_Click(object sender, RoutedEventArgs e)
     {
         HideToTray();
-    }
-
-    private void ResizeLeft_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        double newWidth = Math.Max(MinWidth, Width - e.HorizontalChange);
-        double delta = Width - newWidth;
-        Left += delta;
-        Width = newWidth;
-    }
-
-    private void ResizeRight_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        Width = Math.Max(MinWidth, Width + e.HorizontalChange);
-    }
-
-    private void ResizeTop_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        double newHeight = Math.Max(MinHeight, Height - e.VerticalChange);
-        double delta = Height - newHeight;
-        Top += delta;
-        Height = newHeight;
-    }
-
-    private void ResizeBottom_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        Height = Math.Max(MinHeight, Height + e.VerticalChange);
-    }
-
-    private void ResizeTopLeft_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeLeft_DragDelta(sender, e);
-        ResizeTop_DragDelta(sender, e);
-    }
-
-    private void ResizeTopRight_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeRight_DragDelta(sender, e);
-        ResizeTop_DragDelta(sender, e);
-    }
-
-    private void ResizeBottomLeft_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeLeft_DragDelta(sender, e);
-        ResizeBottom_DragDelta(sender, e);
-    }
-
-    private void ResizeBottomRight_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeRight_DragDelta(sender, e);
-        ResizeBottom_DragDelta(sender, e);
     }
 
     private void ScheduleWindowStateSave()

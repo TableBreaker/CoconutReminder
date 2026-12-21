@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using CoconutReminder.Controls;
 using CoconutReminder.Models;
@@ -158,5 +159,40 @@ public sealed class WindowInteractionTests
         f.Window.ExitRequested += () => exitRequested = true;
         f.Click("ExitButton");
         Assert.IsTrue(exitRequested);
+    }
+
+    [STATestMethod]
+    public void WindowChrome_UsesOpaqueSquareWindowsStyleWithoutTransparentMargin()
+    {
+        using var f = new Fixture();
+        Assert.IsFalse(f.Window.AllowsTransparency);
+        Assert.AreEqual(WindowStyle.SingleBorderWindow, f.Window.WindowStyle);
+        Assert.AreEqual(ResizeMode.CanResize, f.Window.ResizeMode);
+
+        var chrome = WindowChrome.GetWindowChrome(f.Window);
+        Assert.IsNotNull(chrome);
+        Assert.AreEqual(new CornerRadius(0), chrome.CornerRadius);
+        Assert.IsTrue(chrome.ResizeBorderThickness.Left > 0);
+        Assert.IsTrue(chrome.CaptionHeight > 0);
+
+        var frame = f.Get<Grid>("WindowFrame");
+        var border = f.Get<Border>("BoardBorder");
+        Assert.AreEqual(new Thickness(0), frame.Margin);
+        Assert.AreEqual(new CornerRadius(0), border.CornerRadius);
+        Assert.AreEqual(new Thickness(1), border.BorderThickness);
+        Assert.IsTrue(WindowChrome.GetIsHitTestVisibleInChrome(f.Get<StackPanel>("HeaderActions")));
+        Assert.IsTrue(WindowChrome.GetIsHitTestVisibleInChrome(f.History));
+        Assert.IsTrue(WindowChrome.GetIsHitTestVisibleInChrome(f.Get<ManualTaskPanel>("TaskEditor")));
+        Assert.IsTrue(WindowChrome.GetIsHitTestVisibleInChrome(f.Get<SettingsPanel>("SettingsOverlay")));
+
+        f.Click("MaximizeButton");
+        Assert.AreEqual(new Thickness(0), border.BorderThickness);
+        f.Click("MaximizeButton");
+        Assert.AreEqual(new Thickness(1), border.BorderThickness);
+
+        Assert.AreEqual((330, 480), WindowBoundsHelper.ComputeMinTrackSize(1.0, 1.0));
+        Assert.AreEqual((413, 600), WindowBoundsHelper.ComputeMinTrackSize(1.25, 1.25));
+        Assert.AreEqual((495, 720), WindowBoundsHelper.ComputeMinTrackSize(1.5, 1.5));
+        Assert.AreEqual((330, 480), WindowBoundsHelper.ComputeMinTrackSize(0, double.NaN));
     }
 }

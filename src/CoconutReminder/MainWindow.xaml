@@ -9,9 +9,8 @@
         Height="660"
         MinWidth="330"
         MinHeight="480"
-        WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
+        WindowStyle="SingleBorderWindow"
+        Background="#F5EEE0"
         ResizeMode="CanResize"
         ShowInTaskbar="False"
         UseLayoutRounding="True"
@@ -20,33 +19,23 @@
         TextOptions.TextRenderingMode="ClearType"
         FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI">
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="46"
+                      CornerRadius="0"
+                      GlassFrameThickness="0,0,0,1"
+                      ResizeBorderThickness="6"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
     <Window.Resources>
         <ResourceDictionary Source="Styles.xaml" />
     </Window.Resources>
 
-    <Grid x:Name="WindowFrame" Margin="10">
-        <!-- Sibling shadow layer (isolated from text subtree and cached as static shadow layer so 60-144fps bubble motion never re-runs the 20px blur pass) -->
-        <Border x:Name="BoardShadowBorder"
-                CornerRadius="20"
-                Background="#F5EEE0"
-                IsHitTestVisible="False">
-            <Border.CacheMode>
-                <BitmapCache EnableClearType="False" SnapsToDevicePixels="True" />
-            </Border.CacheMode>
-            <Border.Effect>
-                <DropShadowEffect Color="#4A3A2A"
-                                  BlurRadius="20"
-                                  ShadowDepth="5"
-                                  Direction="270"
-                                  Opacity="0.18" />
-            </Border.Effect>
-        </Border>
-
-        <!-- Main rounded warm-beige desktop board (Effect-free for crisp ClearType / PerMonitorV2 vector rendering) -->
+    <Grid x:Name="WindowFrame">
+        <!-- Main square warm-beige desktop board (Effect-free for crisp ClearType / PerMonitorV2 vector rendering) -->
         <Border x:Name="BoardBorder"
-                CornerRadius="20"
-                BorderBrush="#E2D6C3"
-                BorderThickness="1.2"
+                BorderBrush="#D6C8B4"
+                BorderThickness="1"
                 RenderOptions.ClearTypeHint="Enabled">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
@@ -55,9 +44,9 @@
                 </LinearGradientBrush>
             </Border.Background>
 
-            <Grid x:Name="ClippedContentGrid">
+            <Grid x:Name="ClippedContentGrid" ClipToBounds="True">
                 <!-- Subtle warm dot-matrix paper texture (#A6947E at ~22% opacity) -->
-                <Rectangle IsHitTestVisible="False" RadiusX="19" RadiusY="19">
+                <Rectangle IsHitTestVisible="False">
                     <Rectangle.Fill>
                         <DrawingBrush TileMode="Tile"
                                       Viewport="0,0,18,18"
@@ -85,10 +74,11 @@
                     </Grid.RowDefinitions>
 
                     <Border Background="#B8FCF9F2" BorderBrush="#EAE0CF" BorderThickness="0,0,0,1"
-                            Padding="11,0,6,0" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                            Padding="11,0,6,0">
                         <DockPanel LastChildFill="True">
                             <StackPanel x:Name="HeaderActions" DockPanel.Dock="Right" Orientation="Horizontal"
-                                        VerticalAlignment="Center" Margin="4,0,0,0">
+                                        VerticalAlignment="Center" Margin="4,0,0,0"
+                                        WindowChrome.IsHitTestVisibleInChrome="True">
                                 <StackPanel.Resources>
                                     <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
                                         <Setter Property="Width" Value="26" />
@@ -137,7 +127,8 @@
                             <Image Source="/CoconutReminder;component/Assets/coconut.png" Width="19" Height="19"
                                    Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality" />
                             <Border x:Name="ApiErrorBadge" DockPanel.Dock="Right" Background="#F3E2DE" CornerRadius="6"
-                                    Padding="5,3" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                    Padding="5,3" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
                                 <TextBlock Text="API 离线" FontSize="10.5" Foreground="#8F4437" />
                             </Border>
                             <TextBlock x:Name="AppTitle" Text="CoconutReminder" ToolTip="CoconutReminder" SizeChanged="AppTitle_SizeChanged"
@@ -175,21 +166,11 @@
                     </Border>
                 </Grid>
 
-                <controls:ArchiveDrawer x:Name="History" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-                <controls:ManualTaskPanel x:Name="TaskEditor" />
-                <controls:SettingsPanel x:Name="SettingsOverlay" />
+                <controls:ArchiveDrawer x:Name="History" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                        WindowChrome.IsHitTestVisibleInChrome="True" />
+                <controls:ManualTaskPanel x:Name="TaskEditor" WindowChrome.IsHitTestVisibleInChrome="True" />
+                <controls:SettingsPanel x:Name="SettingsOverlay" WindowChrome.IsHitTestVisibleInChrome="True" />
             </Grid>
         </Border>
-
-        <Grid x:Name="ResizeGrips">
-            <Thumb HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="6" Margin="0,12,0,12" Opacity="0" Cursor="SizeWE" DragDelta="ResizeLeft_DragDelta" />
-            <Thumb HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="6" Margin="0,12,0,12" Opacity="0" Cursor="SizeWE" DragDelta="ResizeRight_DragDelta" />
-            <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="6" Margin="12,0,12,0" Opacity="0" Cursor="SizeNS" DragDelta="ResizeTop_DragDelta" />
-            <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="6" Margin="12,0,12,0" Opacity="0" Cursor="SizeNS" DragDelta="ResizeBottom_DragDelta" />
-            <Thumb HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Opacity="0" Cursor="SizeNWSE" DragDelta="ResizeTopLeft_DragDelta" />
-            <Thumb HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Opacity="0" Cursor="SizeNESW" DragDelta="ResizeTopRight_DragDelta" />
-            <Thumb HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Opacity="0" Cursor="SizeNESW" DragDelta="ResizeBottomLeft_DragDelta" />
-            <Thumb HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12" Opacity="0" Cursor="SizeNWSE" DragDelta="ResizeBottomRight_DragDelta" />
-        </Grid>
     </Grid>
 </Window>

@@ -32,6 +32,8 @@ public static class WindowBoundsHelper
     private const int GwlExStyle = -20;
     private const uint GwHwndPrev = 3;
     private const int DwmwaCloaked = 14;
+    private const int DwmwaWindowCornerPreference = 33;
+    private const int DwmwcpDoNotRound = 1;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
@@ -81,23 +83,52 @@ public static class WindowBoundsHelper
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
 
-    // Borderless tool windows otherwise maximize over the taskbar. All values here
-    // use physical pixels relative to the current monitor, including negative origins.
+    // Custom-chrome tool windows otherwise maximize over the taskbar or overflow by the
+    // thick-frame inset. All values here use physical pixels relative to the current monitor,
+    // including negative origins, and also preserve the DIP minimum size for native resizing.
     public static IntPtr ConstrainMaximizedBounds(IntPtr hwnd, int message, IntPtr wParam,
         IntPtr lParam, ref bool handled)
     {
         const int wmGetMinMaxInfo = 0x0024;
         const uint nearestMonitor = 2;
         if (message != wmGetMinMaxInfo || lParam == IntPtr.Zero) return IntPtr.Zero;
+        IntPtr hMonitor = MonitorFromWindow(hwnd, nearestMonitor);
         var info = new MonitorInfo { CbSize = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfo(MonitorFromWindow(hwnd, nearestMonitor), ref info)) return IntPtr.Zero;
+        if (!GetMonitorInfo(hMonitor, ref info)) return IntPtr.Zero;
+
+        double scaleX = 1.0;
+        double scaleY = 1.0;
+        try
+        {
+            if (GetDpiForMonitor(hMonitor, MdtEffectiveDpi, out uint dpiX, out uint dpiY) == 0 &&
+                dpiX > 0 && dpiY > 0)
+            {
+                scaleX = dpiX / 96.0;
+                scaleY = dpiY / 96.0;
+            }
+        }
+        catch
+        {
+            // Fallback to 96 DPI if GetDpiForMonitor is unavailable
+        }
 
         var bounds = Marshal.PtrToStructure<MinMaxInfo>(lParam);
         bounds.MaxPosition = new(info.RcWork.Left - info.RcMonitor.Left, info.RcWork.Top - info.RcMonitor.Top);
         bounds.MaxSize = new(info.RcWork.Right - info.RcWork.Left, info.RcWork.Bottom - info.RcWork.Top);
+        var (minTrackW, minTrackH) = ComputeMinTrackSize(scaleX, scaleY);
+        bounds.MinTrackSize = new(
+            Math.Max(bounds.MinTrackSize.X, minTrackW),
+            Math.Max(bounds.MinTrackSize.Y, minTrackH));
         Marshal.StructureToPtr(bounds, lParam, false);
         handled = true;
         return IntPtr.Zero;
+    }
+
+    public static (int Width, int Height) ComputeMinTrackSize(double dpiScaleX, double dpiScaleY)
+    {
+        double sx = NormalizeScale(dpiScaleX);
+        double sy = NormalizeScale(dpiScaleY);
+        return ((int)Math.Ceiling(MinWidth * sx), (int)Math.Ceiling(MinHeight * sy));
     }
 
     [DllImport("user32.dll")]
@@ -151,6 +182,9 @@ public static class WindowBoundsHelper
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     public static ScreenRect ClampToWorkAreas(
         double? savedLeft,
@@ -456,6 +490,27 @@ public static class WindowBoundsHelper
             0,
             0,
             SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+    }
+
+    /// <summary>
+    /// Requests crisp square window corners on Windows 11 (no-op on older Windows versions).
+    /// </summary>
+    public static void ApplySquareWindowCorners(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        int preference = DwmwcpDoNotRound;
+        try
+        {
+            _ = DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref preference, sizeof(int));
+        }
+        catch
+        {
+            // Older Windows versions without DWMWA_WINDOW_CORNER_PREFERENCE already render square corners.
+        }
     }
 
     public static void TrySetForeground(IntPtr hwnd)
