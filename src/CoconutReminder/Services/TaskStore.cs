@@ -9,9 +9,12 @@ public sealed class TaskStore
     private readonly PersistenceService _persistence;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly RepoStore? _repoStore;
+    private readonly TimeSpan _progressSaveInterval;
+    private System.Threading.Timer? _pendingSave;
     private readonly object _sync = new();
     private readonly List<TaskItem> _active = new();
     private readonly List<TaskItem> _archived = new();
+    private long _archiveRevision;
     private const int MaxArchivedItems = 500;
 
     public event Action<TaskItem>? TaskAdded;
@@ -24,11 +27,13 @@ public sealed class TaskStore
     public TaskStore(
         PersistenceService persistence,
         Func<DateTimeOffset>? utcNow = null,
-        RepoStore? repoStore = null)
+        RepoStore? repoStore = null,
+        TimeSpan? progressSaveInterval = null)
     {
         _persistence = persistence;
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
         _repoStore = repoStore;
+        _progressSaveInterval = progressSaveInterval ?? TimeSpan.Zero;
     }
 
     private string NormalizeRepo(string? raw) =>
@@ -36,11 +41,13 @@ public sealed class TaskStore
 
     public void LoadFromDisk(bool validatePids = true, Func<int, ProcessProbeResult>? probe = null)
     {
-        var doc = _persistence.LoadTasks();
         lock (_sync)
         {
+            FlushPendingSaves();
+            var doc = _persistence.LoadTasks();
             _active.Clear();
             _archived.Clear();
+            _archiveRevision++;
 
             foreach (var item in doc.Active)
             {
@@ -126,6 +133,22 @@ public sealed class TaskStore
         }
     }
 
+    public TaskItem? GetActiveById(string id)
+    {
+        lock (_sync)
+        {
+            return _active.FirstOrDefault(t => t.Id == id)?.Clone();
+        }
+    }
+
+    public (IReadOnlyList<TaskItem> Items, long Revision) GetArchiveSnapshot()
+    {
+        lock (_sync)
+        {
+            return (_archived.Select(t => t.Clone()).ToList(), _archiveRevision);
+        }
+    }
+
     public TaskItem? GetById(string id)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -179,10 +202,16 @@ public sealed class TaskStore
         {
             var activeIndex = _active.FindIndex(t => t.Id == id);
             var archivedIndex = activeIndex < 0 ? _archived.FindIndex(t => t.Id == id) : -1;
+            var previous = activeIndex >= 0 ? GetMetadata(_active[activeIndex]) : default;
 
-            if (activeIndex >= 0)
+            if (activeIndex >= 0 || archivedIndex >= 0)
             {
-                var existing = _active[activeIndex];
+                var existing = activeIndex >= 0 ? _active[activeIndex] : _archived[archivedIndex];
+                if (archivedIndex >= 0 && status.IsActive())
+                {
+                    ResetForNewRun(existing, now);
+                }
+
                 existing.Repo = repo;
                 existing.Name = request.Name.Trim();
                 if (hasKind) existing.Kind = normalizedKind;
@@ -196,7 +225,7 @@ public sealed class TaskStore
                 existing.UpdatedAt = now;
                 existing.LastHeartbeatAt = now;
 
-                if (status.IsTerminal())
+                if (activeIndex >= 0 && status.IsTerminal())
                 {
                     existing.CompletedAt = now;
                     _active.RemoveAt(activeIndex);
@@ -204,31 +233,8 @@ public sealed class TaskStore
                     snapshot = existing.Clone();
                     fireCompleted = new TaskTransitionEventArgs(snapshot, WasActive: true);
                 }
-                else
+                else if (archivedIndex >= 0 && status.IsActive())
                 {
-                    snapshot = existing.Clone();
-                    fireUpdated = true;
-                }
-            }
-            else if (archivedIndex >= 0)
-            {
-                var existing = _archived[archivedIndex];
-                existing.Repo = repo;
-                existing.Name = request.Name.Trim();
-                if (hasKind) existing.Kind = normalizedKind;
-                if (hasUrl) existing.Url = normalizedUrl;
-                existing.Status = status;
-                if (request.Progress.HasValue) existing.Progress = clampedProgress;
-                if (request.Detail is not null) existing.Detail = request.Detail;
-                if (request.Source is not null) existing.Source = request.Source;
-                if (request.Pid.HasValue) existing.Pid = request.Pid.Value > 0 ? request.Pid.Value : null;
-                if (request.TtlSeconds.HasValue) existing.TtlSeconds = request.TtlSeconds.Value > 0 ? request.TtlSeconds.Value : null;
-                existing.UpdatedAt = now;
-                existing.LastHeartbeatAt = now;
-
-                if (status.IsActive())
-                {
-                    existing.CompletedAt = null;
                     _archived.RemoveAt(archivedIndex);
                     _active.Add(existing);
                     snapshot = existing.Clone();
@@ -236,8 +242,11 @@ public sealed class TaskStore
                 }
                 else
                 {
-                    existing.CompletedAt ??= now;
-                    SortArchivedLocked();
+                    if (archivedIndex >= 0)
+                    {
+                        existing.CompletedAt ??= now;
+                        SortArchivedLocked();
+                    }
                     snapshot = existing.Clone();
                     fireUpdated = true;
                 }
@@ -277,7 +286,8 @@ public sealed class TaskStore
                 }
             }
 
-            PersistLocked();
+            if (archivedIndex >= 0 || snapshot.IsTerminal) _archiveRevision++;
+            PersistLocked(progressOnly: activeIndex >= 0 && previous == GetMetadata(snapshot));
         }
 
         if (fireAdded) TaskAdded?.Invoke(snapshot);
@@ -322,6 +332,11 @@ public sealed class TaskStore
             }
 
             var target = activeIndex >= 0 ? _active[activeIndex] : _archived[archivedIndex];
+            var previous = GetMetadata(target);
+            if (archivedIndex >= 0 && parsedStatus?.IsActive() == true)
+            {
+                ResetForNewRun(target, now);
+            }
 
             if (!string.IsNullOrWhiteSpace(request.Repo))
             {
@@ -388,7 +403,6 @@ public sealed class TaskStore
                 }
                 else if (archivedIndex >= 0 && parsedStatus.Value.IsActive())
                 {
-                    target.CompletedAt = null;
                     _archived.RemoveAt(archivedIndex);
                     _active.Add(target);
                     snapshot = target.Clone();
@@ -406,7 +420,8 @@ public sealed class TaskStore
                 fireUpdated = true;
             }
 
-            PersistLocked();
+            if (archivedIndex >= 0 || snapshot.IsTerminal) _archiveRevision++;
+            PersistLocked(progressOnly: activeIndex >= 0 && previous == GetMetadata(snapshot));
         }
 
         if (fireAdded) TaskAdded?.Invoke(snapshot);
@@ -421,7 +436,11 @@ public sealed class TaskStore
         string id,
         BubbleTaskStatus terminalStatus = BubbleTaskStatus.Done,
         string? detail = null,
-        bool appendDetail = false)
+        bool appendDetail = false) =>
+        CompleteTaskCore(id, terminalStatus, detail, appendDetail, observed: null);
+
+    private TaskItem? CompleteTaskCore(
+        string id, BubbleTaskStatus terminalStatus, string? detail, bool appendDetail, TaskItem? observed)
     {
         if (!terminalStatus.IsTerminal())
         {
@@ -444,6 +463,14 @@ public sealed class TaskStore
 
             var target = activeIndex >= 0 ? _active[activeIndex] : _archived[archivedIndex];
             wasActive = activeIndex >= 0;
+
+            // A heartbeat, completion or restart can arrive after the watchdog released the lock.
+            if (observed is not null && (!wasActive || target.CreatedAt != observed.CreatedAt ||
+                target.LastHeartbeatAt != observed.LastHeartbeatAt || target.Pid != observed.Pid ||
+                target.TtlSeconds != observed.TtlSeconds))
+            {
+                return null;
+            }
 
             target.Status = terminalStatus;
             if (terminalStatus == BubbleTaskStatus.Done && target.Progress.HasValue)
@@ -478,6 +505,7 @@ public sealed class TaskStore
             }
 
             snapshot = target.Clone();
+            _archiveRevision++;
             PersistLocked();
         }
 
@@ -486,7 +514,13 @@ public sealed class TaskStore
         return snapshot;
     }
 
-    public bool DeleteTask(string id)
+    public bool DeleteTask(string id) => DeleteTaskCore(id, null);
+
+    // UI actions apply only to the archive snapshot the user saw. A new run can reuse the same
+    // ID and even the same timestamps, so compare the revision under the mutation lock.
+    public bool DeleteArchivedTask(string id, long revision) => DeleteTaskCore(id, revision);
+
+    private bool DeleteTaskCore(string id, long? archiveRevision)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -496,10 +530,12 @@ public sealed class TaskStore
         bool removed;
         lock (_sync)
         {
-            removed = _active.RemoveAll(t => t.Id == id) > 0;
+            if (archiveRevision.HasValue && archiveRevision != _archiveRevision) return false;
+            removed = !archiveRevision.HasValue && _active.RemoveAll(t => t.Id == id) > 0;
             if (!removed)
             {
                 removed = _archived.RemoveAll(t => t.Id == id) > 0;
+                if (removed) _archiveRevision++;
             }
 
             if (removed)
@@ -517,11 +553,16 @@ public sealed class TaskStore
         return removed;
     }
 
-    public int ClearArchived()
+    public int ClearArchived() => ClearArchivedCore(null);
+
+    public int ClearArchivedIfUnchanged(long revision) => ClearArchivedCore(revision);
+
+    private int ClearArchivedCore(long? archiveRevision)
     {
         int count;
         lock (_sync)
         {
+            if (archiveRevision.HasValue && archiveRevision != _archiveRevision) return 0;
             count = _archived.Count;
             if (count == 0)
             {
@@ -529,6 +570,7 @@ public sealed class TaskStore
             }
 
             _archived.Clear();
+            _archiveRevision++;
             PersistLocked();
         }
 
@@ -572,7 +614,7 @@ public sealed class TaskStore
     public int SweepStaleAndExitedTasks(Func<int, ProcessProbeResult> probe, bool isStartupRecovery)
     {
         var now = _utcNow();
-        var toFail = new List<(string Id, string Reason)>();
+        var toFail = new List<(TaskItem Observed, string Reason)>();
 
         lock (_sync)
         {
@@ -586,7 +628,7 @@ public sealed class TaskStore
                         var reason = isStartupRecovery
                             ? $"系统重启或原进程已退出 (PID {task.Pid.Value})"
                             : $"外部进程已退出 (PID {task.Pid.Value})";
-                        toFail.Add((task.Id, reason));
+                        toFail.Add((task.Clone(), reason));
                         continue;
                     }
 
@@ -597,7 +639,7 @@ public sealed class TaskStore
                         var reason = isStartupRecovery
                             ? $"系统重启或原进程已退出 (PID {task.Pid.Value} 已被新进程复用)"
                             : $"外部进程已退出 (PID {task.Pid.Value} 已被新进程复用)";
-                        toFail.Add((task.Id, reason));
+                        toFail.Add((task.Clone(), reason));
                         continue;
                     }
                 }
@@ -607,18 +649,22 @@ public sealed class TaskStore
                     var elapsedSinceHeartbeat = (now - task.LastHeartbeatAt).TotalSeconds;
                     if (elapsedSinceHeartbeat > task.TtlSeconds.Value)
                     {
-                        toFail.Add((task.Id, $"心跳超时 (超过 {task.TtlSeconds.Value}s 无更新)"));
+                        toFail.Add((task.Clone(), $"心跳超时 (超过 {task.TtlSeconds.Value}s 无更新)"));
                     }
                 }
             }
         }
 
-        foreach (var (id, reason) in toFail)
+        int failedCount = 0;
+        foreach (var (observed, reason) in toFail)
         {
-            CompleteTask(id, BubbleTaskStatus.Failed, reason, appendDetail: true);
+            if (CompleteTaskCore(observed.Id, BubbleTaskStatus.Failed, reason, appendDetail: true, observed) is not null)
+            {
+                failedCount++;
+            }
         }
 
-        return toFail.Count;
+        return failedCount;
     }
 
     public void SaveSnapshotNow()
@@ -627,6 +673,28 @@ public sealed class TaskStore
         {
             PersistLocked();
         }
+    }
+
+    public void FlushPendingSaves()
+    {
+        lock (_sync)
+        {
+            if (_pendingSave is not null)
+            {
+                PersistLocked();
+            }
+        }
+    }
+
+    // Reusing a completed ID starts a new run. Keep task metadata and bubble position.
+    private static void ResetForNewRun(TaskItem task, DateTimeOffset now)
+    {
+        task.CreatedAt = now;
+        task.CompletedAt = null;
+        task.Progress = null;
+        task.Detail = null;
+        task.Pid = null;
+        task.TtlSeconds = null;
     }
 
     private void InsertArchivedLocked(TaskItem item)
@@ -649,16 +717,54 @@ public sealed class TaskStore
         });
     }
 
-    private void PersistLocked()
+    // POST often repeats the same metadata. Compare effective values so it can batch like PATCH.
+    private static (string Repo, string Name, string Kind, string? Url, BubbleTaskStatus Status,
+        string? Detail, string? Source, int? Pid, int? TtlSeconds) GetMetadata(TaskItem task) =>
+        (task.Repo, task.Name, task.Kind, task.Url, task.Status,
+         task.Detail, task.Source, task.Pid, task.TtlSeconds);
+
+    private void PersistLocked(bool progressOnly = false)
     {
+        if (progressOnly && _progressSaveInterval > TimeSpan.Zero)
+        {
+            // Start once per batch. Continuous heartbeats must not postpone the write indefinitely.
+            _pendingSave ??= new System.Threading.Timer(
+                WritePendingProgress, null, _progressSaveInterval, Timeout.InfiniteTimeSpan);
+            return;
+        }
+
+        // SaveTasks serializes synchronously under _sync, so no separate or stale snapshot is needed.
         var doc = new TaskStorageDocument
         {
             SchemaVersion = 1,
             SavedAt = _utcNow(),
-            Active = _active.Select(t => t.Clone()).ToList(),
-            Archived = _archived.Select(t => t.Clone()).ToList()
+            Active = _active,
+            Archived = _archived
         };
         _persistence.SaveTasks(doc);
+        _pendingSave?.Dispose();
+        _pendingSave = null;
+    }
+
+    private void WritePendingProgress(object? state)
+    {
+        lock (_sync)
+        {
+            if (_pendingSave is null)
+            {
+                return;
+            }
+
+            try
+            {
+                PersistLocked();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Task progress save failed: {0}", ex.Message);
+                _pendingSave.Change(TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan);
+            }
+        }
     }
 
     private void SanitizeLoadedItem(TaskItem item)

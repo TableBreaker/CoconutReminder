@@ -16,6 +16,7 @@ public sealed class TrayIconManager : IDisposable
     private readonly ToolStripMenuItem _topmostItem;
     private readonly ToolStripMenuItem _autoStartItem;
     private readonly Icon _trayIcon;
+    private readonly string _tooltipTitle;
     private long _lastDoubleClickTicks;
     private bool _disposed;
 
@@ -28,9 +29,10 @@ public sealed class TrayIconManager : IDisposable
     public event Action? OpenDataDirRequested;
     public event Action? ExitRequested;
 
-    public TrayIconManager(int port)
+    public TrayIconManager(int port, bool canAutoStart, string? apiHelp)
     {
         _trayIcon = LoadCoconutTrayIcon();
+        _tooltipTitle = apiHelp is null ? "CoconutReminder" : $"CoconutReminder · API 未启动 (:{port})";
 
         var menu = new ContextMenuStrip();
 
@@ -43,10 +45,13 @@ public sealed class TrayIconManager : IDisposable
         _topmostItem = new ToolStripMenuItem("窗口置顶") { CheckOnClick = false };
         _topmostItem.Click += (_, _) => TopmostToggled?.Invoke(!_topmostItem.Checked);
 
-        _autoStartItem = new ToolStripMenuItem("开机自启动") { CheckOnClick = false };
+        _autoStartItem = new ToolStripMenuItem(canAutoStart ? "开机自启动（仅托盘）" : "开机自启动（仅默认数据目录可用）")
+        {
+            Enabled = canAutoStart
+        };
         _autoStartItem.Click += (_, _) => AutoStartToggled?.Invoke(!_autoStartItem.Checked);
 
-        var copyApiItem = new ToolStripMenuItem($"复制 API 地址 (:{port})");
+        var copyApiItem = new ToolStripMenuItem($"复制 API 地址 (:{port})") { Enabled = apiHelp is null };
         copyApiItem.Click += (_, _) => CopyApiUrlRequested?.Invoke();
 
         var openDataItem = new ToolStripMenuItem("打开配置目录");
@@ -61,6 +66,13 @@ public sealed class TrayIconManager : IDisposable
         menu.Items.Add(_autoStartItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(copyApiItem);
+        if (apiHelp is not null)
+        {
+            var apiHelpItem = new ToolStripMenuItem("本地 API 未启动，查看解决方法…");
+            apiHelpItem.Click += (_, _) => MessageBox.Show(apiHelp, "CoconutReminder · 本地 API 未启动",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            menu.Items.Add(apiHelpItem);
+        }
         menu.Items.Add(openDataItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
@@ -68,7 +80,7 @@ public sealed class TrayIconManager : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Icon = _trayIcon,
-            Text = $"CoconutReminder (:{port})",
+            Text = _tooltipTitle,
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -101,7 +113,7 @@ public sealed class TrayIconManager : IDisposable
         };
     }
 
-    public void UpdateMenuState(bool topmost, bool autoStartEnabled, int activeCount, int port)
+    public void UpdateMenuState(bool topmost, bool autoStartEnabled, int activeCount)
     {
         if (_disposed)
         {
@@ -111,8 +123,8 @@ public sealed class TrayIconManager : IDisposable
         _topmostItem.Checked = topmost;
         _autoStartItem.Checked = autoStartEnabled;
         var tooltip = activeCount > 0
-            ? $"CoconutReminder (:{port}) · {activeCount} 进行中"
-            : $"CoconutReminder (:{port}) · 空闲";
+            ? $"{_tooltipTitle} · {activeCount} 进行中"
+            : $"{_tooltipTitle} · 空闲";
         _notifyIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
     }
 

@@ -37,11 +37,35 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
 
     public void BindTask(TaskItem item)
     {
+        var previous = TaskData;
         TaskId = item.Id;
         TaskData = item.Clone();
-        if (!IsArchiving)
+        if (IsArchiving)
+        {
+            return;
+        }
+
+        // A heartbeat or progress report should not replace brushes, reset the glow,
+        // or rebuild an unchanged arc. Settings changes call RefreshVisual directly.
+        if (previous.Id.Length == 0 || previous.Id != item.Id || previous.Repo != item.Repo ||
+            previous.Kind != item.Kind || previous.Status != item.Status)
         {
             ApplyVisualState();
+            return;
+        }
+
+        if (previous.Name != item.Name)
+        {
+            NameText.Text = item.Name;
+        }
+        if (previous.Progress != item.Progress)
+        {
+            UpdateProgressArcGeometry();
+        }
+        if (previous.Progress != item.Progress || previous.CreatedAt != item.CreatedAt ||
+            previous.CompletedAt != item.CompletedAt)
+        {
+            RefreshMetaText(DateTimeOffset.UtcNow);
         }
     }
 

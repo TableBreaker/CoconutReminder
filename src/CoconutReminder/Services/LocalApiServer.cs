@@ -13,7 +13,7 @@ namespace CoconutReminder.Services;
 
 public sealed class LocalApiServer : IAsyncDisposable
 {
-    public const string ApiVersion = "1.0.0";
+    public static readonly string ApiVersion = typeof(LocalApiServer).Assembly.GetName().Version!.ToString(3);
 
     private readonly TaskStore _store;
     private readonly TagStore? _tagStore;

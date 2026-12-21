@@ -1,4 +1,7 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using CoconutReminder.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using CoconutReminder.Models;
 using CoconutReminder.Services;
@@ -28,7 +31,7 @@ public sealed class TagStoreAndColorTests
     }
 
     [TestMethod]
-    public void TagStore_FirstRunSeedsDefaultMrMerge_AndWritesAtomically()
+    public void TagStore_FirstRunIsEmptyAndMrPresetRequiresExplicitSave()
     {
         var paths = new DataPaths(_tempDir);
         var persistence = new PersistenceService(paths);
@@ -44,6 +47,13 @@ public sealed class TagStoreAndColorTests
         Assert.AreEqual(0, Directory.GetFiles(_tempDir, "*.tmp").Length);
         Assert.AreEqual(1, changedCount);
 
+        var preset = TagStore.CreateMrMergePreset();
+        Assert.AreEqual(0, store.GetTags().Count);
+        Assert.AreEqual(0, persistence.LoadTagsIfExists()!.Tags.Count);
+        Assert.IsTrue(store.ResolveVisualStyle("mr")!.IsFallback);
+
+        store.UpsertTag(preset);
+        store.LoadFromDisk();
         var tags = store.GetTags();
         Assert.AreEqual(1, tags.Count);
         Assert.AreEqual("mr_merge", tags[0].Key);
@@ -58,9 +68,14 @@ public sealed class TagStoreAndColorTests
         var paths = new DataPaths(_tempDir);
         var persistence = new PersistenceService(paths);
 
-        // Session 1: modify default mr_merge, add custom tags, then delete mr_merge
+        // Session 1: load an existing custom MR label, add a tag, then delete MR.
+        persistence.SaveTags(new TagStorageDocument
+        {
+            Tags = [new TagDefinition { Key = "mr_merge", Label = "自定义", Color = "#789ABC" }]
+        });
         var store1 = new TagStore(persistence);
         store1.LoadFromDisk();
+        Assert.AreEqual("自定义", store1.GetByKey("mr")!.Label);
 
         store1.UpsertTag(new UpsertTagRequest
         {
@@ -88,6 +103,52 @@ public sealed class TagStoreAndColorTests
         Assert.AreEqual(0, store3.GetTags().Count);
     }
 
+    [STATestMethod]
+    public void SettingsPanel_MrPresetFillsDraftAndSurvivesStoreRefreshInSmallWindow()
+    {
+        var persistence = new PersistenceService(new DataPaths(_tempDir));
+        var tags = new TagStore(persistence);
+        var repos = new RepoStore(persistence);
+        tags.LoadFromDisk();
+        repos.LoadFromDisk();
+        var panel = new SettingsPanel();
+        panel.Initialize(tags, repos, _tempDir);
+        T Get<T>(string name) => (T)panel.FindName(name);
+        void Click(string name) => Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        Assert.IsFalse(panel.IsOpen);
+        panel.Open(SettingsTab.Tags);
+        var size = new Size(306, 456);
+        panel.Measure(size);
+        panel.Arrange(new Rect(size));
+        var scroll = Get<ScrollViewer>("SettingsBody");
+        Assert.IsTrue(scroll.ActualWidth > 0 && scroll.ActualWidth <= size.Width);
+        Assert.AreEqual(0d, scroll.ScrollableWidth);
+        Assert.AreEqual(Visibility.Visible, Get<Button>("MrPresetButton").Visibility);
+
+        Click("MrPresetButton");
+        Assert.AreEqual("mr_merge", Get<TextBox>("TagKeyBox").Text);
+        Assert.AreEqual("MR", Get<TextBox>("TagLabelBox").Text);
+        Assert.AreEqual(true, Get<CheckBox>("TagHighlightRingCheckBox").IsChecked);
+        Assert.AreEqual(0, tags.GetTags().Count);
+
+        Get<TextBox>("TagLabelBox").Text = "待合并";
+        tags.UpsertTag(new UpsertTagRequest { Key = "review", Label = "评审", Color = "#ABC" });
+        panel.RefreshTags();
+        Click("ReposTabButton");
+        Get<TextBox>("RepoKeyBox").Text = "web-app";
+        panel.RefreshRepos();
+        Assert.AreEqual("web-app", Get<TextBox>("RepoKeyBox").Text);
+        Click("TagsTabButton");
+        Assert.AreEqual("待合并", Get<TextBox>("TagLabelBox").Text);
+        Click("TagSaveButton");
+        panel.RefreshTags();
+        Assert.AreEqual("待合并", tags.GetByKey("mr")!.Label);
+        Assert.AreEqual(Visibility.Collapsed, Get<Button>("MrPresetButton").Visibility);
+        panel.Close();
+        Assert.IsFalse(panel.IsOpen);
+    }
+
     [TestMethod]
     public void TagStore_CrudValidation_NormalizesKeysLabelsColorsAndRejectsInvalid()
     {
@@ -109,6 +170,7 @@ public sealed class TagStoreAndColorTests
         Assert.IsFalse(added.HighlightRing);
 
         // Alias "merge-mr" updates canonical "mr_merge" in place
+        store.UpsertTag(TagStore.CreateMrMergePreset());
         var updatedMr = store.UpsertTag(new UpsertTagRequest
         {
             Key = "merge-mr",
@@ -176,7 +238,8 @@ public sealed class TagStoreAndColorTests
         Assert.IsNull(store.ResolveVisualStyle("normal"));
         Assert.IsNull(store.ResolveVisualStyle("default"));
 
-        // Default mr_merge and its aliases
+        // The optional MR preset still resolves all legacy aliases.
+        store.UpsertTag(TagStore.CreateMrMergePreset());
         foreach (var alias in new[] { "mr_merge", "mr", "MR", "merge-mr", "mr-merge", "merge_mr" })
         {
             var mrStyle = store.ResolveVisualStyle(alias);

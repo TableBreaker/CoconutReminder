@@ -72,6 +72,34 @@ public static class WindowBoundsHelper
         public uint DwFlags;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public System.Drawing.Point Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    // Borderless tool windows otherwise maximize over the taskbar. All values here
+    // use physical pixels relative to the current monitor, including negative origins.
+    public static IntPtr ConstrainMaximizedBounds(IntPtr hwnd, int message, IntPtr wParam,
+        IntPtr lParam, ref bool handled)
+    {
+        const int wmGetMinMaxInfo = 0x0024;
+        const uint nearestMonitor = 2;
+        if (message != wmGetMinMaxInfo || lParam == IntPtr.Zero) return IntPtr.Zero;
+        var info = new MonitorInfo { CbSize = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromWindow(hwnd, nearestMonitor), ref info)) return IntPtr.Zero;
+
+        var bounds = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        bounds.MaxPosition = new(info.RcWork.Left - info.RcMonitor.Left, info.RcWork.Top - info.RcMonitor.Top);
+        bounds.MaxSize = new(info.RcWork.Right - info.RcWork.Left, info.RcWork.Bottom - info.RcWork.Top);
+        Marshal.StructureToPtr(bounds, lParam, false);
+        handled = true;
+        return IntPtr.Zero;
+    }
+
     [DllImport("user32.dll")]
     private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
 

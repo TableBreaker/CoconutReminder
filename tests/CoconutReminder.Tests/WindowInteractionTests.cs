@@ -1,0 +1,162 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using CoconutReminder.Controls;
+using CoconutReminder.Models;
+using CoconutReminder.Services;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CoconutReminder.Tests;
+
+[TestClass]
+public sealed class WindowInteractionTests
+{
+    // Exercise the compiled XAML on a dedicated STA without starting App, the tray, or the HTTP server.
+    private sealed class Fixture : IDisposable
+    {
+        private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("CoconutWindow_");
+        public TaskStore Store { get; }
+        public MainWindow Window { get; }
+
+        public Fixture()
+        {
+            var persistence = new PersistenceService(new DataPaths(_dir.FullName));
+            Store = new TaskStore(persistence);
+            Window = new MainWindow(Store, new TagStore(persistence), new RepoStore(persistence),
+                persistence, new WindowStateData { Topmost = false }, 17890, true);
+        }
+
+        public ArchiveDrawer History => Get<ArchiveDrawer>("History");
+        public T Get<T>(string name) => (T)(Window.FindName(name)
+            ?? Get<BubbleBoard>("Board").FindName(name)
+            ?? History.FindName(name)
+            ?? Get<ManualTaskPanel>("TaskEditor").FindName(name)
+            ?? throw new InvalidOperationException(name));
+        public void Click(string name) => Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        public void Drain() => Window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        public void Dispose()
+        {
+            Window.AllowRealCloseAndClose();
+            _dir.Delete(recursive: true);
+        }
+    }
+
+    [STATestMethod]
+    public void HiddenWindow_RemovesCompletedBubblesAndShowsRerun()
+    {
+        using var f = new Fixture();
+        var canvas = f.Get<Canvas>("BubbleCanvas");
+        f.Store.UpsertTask(new() { Id = "build", Name = "first" });
+        f.Drain();
+        f.Store.CompleteTask("build", BubbleTaskStatus.Done);
+        f.Drain();
+        Assert.AreEqual(0, canvas.Children.Count);
+        f.Store.UpsertTask(new() { Id = "build", Name = "rerun" });
+        f.Drain();
+        Assert.AreEqual(1, canvas.Children.Count);
+        var bubble = (BubbleControl)canvas.Children[0];
+        Assert.IsFalse(bubble.IsArchiving);
+        Assert.AreEqual("rerun", bubble.TaskData.Name);
+    }
+
+    [STATestMethod]
+    public void FilteredArchive_RequiresExplicitConfirmationOfTotal()
+    {
+        using var f = new Fixture();
+        f.Store.UpsertTask(new() { Name = "one", Status = "done" });
+        f.Store.UpsertTask(new() { Name = "two", Status = "done" });
+        f.Drain();
+        f.Get<TextBox>("ArchiveSearchBox").Text = "one";
+        f.History.Open();
+        Assert.AreEqual(1, f.Get<ItemsControl>("ArchiveItemsControl").Items.Count);
+        f.Click("ClearArchiveButton");
+        Assert.AreEqual(2, f.Store.GetCounts().ArchivedCount);
+        StringAssert.Contains(f.Get<TextBlock>("ClearArchivePrompt").Text, "2");
+        f.Click("CancelClearButton");
+        Assert.AreEqual(2, f.Store.GetCounts().ArchivedCount);
+        f.Click("ClearArchiveButton");
+        f.Click("ConfirmClearButton");
+        Assert.AreEqual(0, f.Store.GetCounts().ArchivedCount);
+    }
+
+    [STATestMethod]
+    public void Progress_DoesNotRebuildArchiveOrFilters()
+    {
+        using var f = new Fixture();
+        for (int i = 0; i < 23; i++) f.Store.UpsertTask(new() { Name = "build" + i, Status = "done" });
+        f.Store.UpsertTask(new() { Id = "run", Name = "running", Repo = "web" });
+        f.Drain();
+        f.History.Open();
+        var cards = f.Get<ItemsControl>("ArchiveItemsControl").Items;
+        Assert.AreEqual(20, cards.Count);
+        f.Click("ShowMoreButton");
+        Assert.AreEqual(23, cards.Count);
+        var firstCard = cards[0];
+        var filters = f.Get<WrapPanel>("FilterPillsPanel").Children;
+        var filter = filters[1];
+        f.Store.PatchTask("run", new() { Progress = 65 });
+        f.Drain();
+        Assert.AreSame(firstCard, cards[0]);
+        Assert.AreSame(filter, filters[1]);
+        f.Store.PatchTask("run", new() { Repo = "docs" });
+        f.Drain();
+        Assert.AreEqual("docs", ((Button)filters[1]).Tag);
+        f.Click("ClearArchiveButton");
+        Assert.IsTrue(f.History.HandleEscape());
+        Assert.IsTrue(f.History.IsOpen);
+        Assert.IsTrue(f.History.HandleEscape());
+        Assert.IsFalse(f.History.IsOpen);
+        Assert.AreEqual(23, f.Store.GetCounts().ArchivedCount);
+    }
+
+    [STATestMethod]
+    public void EmptyState_OpensCompactEditorAndSubmitsTaskByName()
+    {
+        using var f = new Fixture();
+        f.Click("EmptyAddButton");
+        var editor = f.Get<ManualTaskPanel>("TaskEditor");
+        Assert.IsTrue(editor.IsOpen);
+        Assert.IsFalse(f.Get<Expander>("MoreOptions").IsExpanded);
+        f.Click("ConfirmAddButton");
+        Assert.IsTrue(editor.IsOpen);
+        f.Get<TextBox>("AddNameBox").Text = "  构建项目  ";
+        f.Click("ConfirmAddButton");
+        Assert.IsFalse(editor.IsOpen);
+        var item = f.Store.GetTasks("active").Single();
+        Assert.AreEqual("构建项目", item.Name);
+        Assert.AreEqual("other", item.Repo);
+        Assert.AreEqual("general", item.Kind);
+        f.Click("AddTaskButton");
+        f.Window.OpenSettingsModal();
+        Assert.IsFalse(editor.IsOpen);
+        Assert.IsTrue(f.Get<SettingsPanel>("SettingsOverlay").IsOpen);
+    }
+
+    [STATestMethod]
+    public void Header_ButtonsAlignAtMinimumSizeAndToggleMaximization()
+    {
+        using var f = new Fixture();
+        var root = (FrameworkElement)f.Window.Content;
+        root.Measure(new Size(f.Window.MinWidth, f.Window.MinHeight));
+        root.Arrange(new Rect(0, 0, f.Window.MinWidth, f.Window.MinHeight));
+        var buttons = f.Get<StackPanel>("HeaderActions").Children.OfType<Button>().ToList();
+        Assert.AreEqual(6, buttons.Count);
+        var origin = buttons[0].TranslatePoint(new Point(), root);
+        foreach (var button in buttons)
+        {
+            var pos = button.TranslatePoint(new Point(), root);
+            Assert.AreEqual(origin.Y, pos.Y, 0.01);
+            Assert.AreEqual(26d, button.ActualWidth);
+            Assert.IsTrue(pos.X + button.ActualWidth <= root.ActualWidth);
+        }
+        f.Click("MaximizeButton");
+        Assert.AreEqual(WindowState.Maximized, f.Window.WindowState);
+        f.Click("MaximizeButton");
+        Assert.AreEqual(WindowState.Normal, f.Window.WindowState);
+        bool exitRequested = false;
+        f.Window.ExitRequested += () => exitRequested = true;
+        f.Click("ExitButton");
+        Assert.IsTrue(exitRequested);
+    }
+}

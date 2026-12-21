@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using CoconutReminder.Models;
 
@@ -8,7 +9,6 @@ public sealed class AutoStartManager
 {
     public const string DefaultRunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string DefaultValueName = "CoconutReminder";
-    public static readonly string[] DefaultLegacyValueNames = ["Coconut", "RepoBubbles"];
     public const string AutoStartArg = "--autostart";
 
     private readonly string _runKeyPath;
@@ -22,7 +22,7 @@ public sealed class AutoStartManager
     {
         _runKeyPath = runKeyPath;
         _valueName = valueName;
-        var candidates = legacyValueNames ?? DefaultLegacyValueNames;
+        var candidates = legacyValueNames ?? LegacyMigrationService.PreviousNames;
         _legacyValueNames = candidates
             .Where(name => !string.IsNullOrWhiteSpace(name) &&
                            !string.Equals(name, valueName, StringComparison.OrdinalIgnoreCase))
@@ -36,8 +36,43 @@ public sealed class AutoStartManager
         return key?.GetValue(_valueName) as string;
     }
 
-    public bool HasLegacyEntry()
+    // A Run value name alone is not proof of ownership, especially for "Coconut".
+    // Recognize only the executable and switches written by our launchers.
+    private static bool IsOwnedCommand(object? value, string appName, out int? port)
     {
+        port = null;
+        if (value is not string command)
+        {
+            return false;
+        }
+
+        var match = Regex.Match(command.Trim(),
+            """^(?:"(?<exe>[^"]+)"|(?<exe>[^\s"]+))\s+--autostart(?:\s+--port(?:=|\s+)(?<port>[0-9]{1,5}))?$""",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var exe = match.Groups["exe"].Value;
+        if (!match.Success || !Path.IsPathFullyQualified(exe) ||
+            !Path.GetFileName(exe).Equals($"{appName}.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (match.Groups["port"].Success)
+        {
+            if (!int.TryParse(match.Groups["port"].Value, out var parsed) || parsed > 65535)
+            {
+                return false;
+            }
+            port = parsed;
+        }
+
+        return true;
+    }
+
+    public bool HasLegacyEntry() => TryGetLegacyEntry(out _);
+
+    private bool TryGetLegacyEntry(out int? port)
+    {
+        port = null;
         if (_legacyValueNames.Length == 0)
         {
             return false;
@@ -51,7 +86,7 @@ public sealed class AutoStartManager
 
         foreach (var legacyName in _legacyValueNames)
         {
-            if (key.GetValue(legacyName) is string s && !string.IsNullOrWhiteSpace(s))
+            if (IsOwnedCommand(key.GetValue(legacyName), legacyName, out port))
             {
                 return true;
             }
@@ -60,19 +95,16 @@ public sealed class AutoStartManager
         return false;
     }
 
-    public bool IsEnabled()
-    {
-        var cmd = GetRegisteredCommand();
-        return !string.IsNullOrWhiteSpace(cmd);
-    }
+    public bool IsEnabled() => IsOwnedCommand(GetRegisteredCommand(), DefaultValueName, out _);
 
-    public string BuildCommand(string exePath)
+    public string BuildCommand(string exePath, int? port = null)
     {
         var fullPath = Path.GetFullPath(exePath.Trim().Trim('"'));
-        return $"\"{fullPath}\" {AutoStartArg}";
+        var portArg = port is >= 0 and <= 65535 ? $" --port {port}" : "";
+        return $"\"{fullPath}\" {AutoStartArg}{portArg}";
     }
 
-    public void Enable(string? exePath = null)
+    public void Enable(string? exePath = null, int? port = null)
     {
         var resolved = ResolveExecutablePath(exePath);
         if (string.IsNullOrWhiteSpace(resolved))
@@ -80,13 +112,19 @@ public sealed class AutoStartManager
             return;
         }
 
-        using var key = Registry.CurrentUser.CreateSubKey(_runKeyPath, writable: true);
-        if (key is null)
+        var command = BuildCommand(resolved, port);
+        if (!IsOwnedCommand(command, DefaultValueName, out _))
         {
             return;
         }
 
-        key.SetValue(_valueName, BuildCommand(resolved), RegistryValueKind.String);
+        using var key = Registry.CurrentUser.CreateSubKey(_runKeyPath, writable: true);
+        if (key is null || (key.GetValue(_valueName) is { } current && !IsOwnedCommand(current, DefaultValueName, out _)))
+        {
+            return;
+        }
+
+        key.SetValue(_valueName, command, RegistryValueKind.String);
         RemoveLegacyEntries(key);
     }
 
@@ -98,7 +136,7 @@ public sealed class AutoStartManager
             return;
         }
 
-        if (key.GetValue(_valueName) is not null)
+        if (IsOwnedCommand(key.GetValue(_valueName), DefaultValueName, out _))
         {
             key.DeleteValue(_valueName, throwOnMissingValue: false);
         }
@@ -124,33 +162,35 @@ public sealed class AutoStartManager
     {
         foreach (var legacyName in _legacyValueNames)
         {
-            if (writableKey.GetValue(legacyName) is not null)
+            if (IsOwnedCommand(writableKey.GetValue(legacyName), legacyName, out _))
             {
                 writableKey.DeleteValue(legacyName, throwOnMissingValue: false);
             }
         }
     }
 
-    public bool SetEnabled(bool enabled, WindowStateData state, PersistenceService persistence, string? exePath = null)
+    public bool SetEnabled(bool enabled, WindowStateData state, PersistenceService persistence, string? exePath = null, int? port = null)
     {
         if (enabled)
         {
-            Enable(exePath);
-            state.AutoStartInitialized = true;
-            state.AutoStartUserDisabled = false;
+            Enable(exePath, port);
         }
         else
         {
             Disable();
-            state.AutoStartInitialized = true;
-            state.AutoStartUserDisabled = true;
         }
 
-        persistence.SaveWindowState(state);
-        return IsEnabled();
+        bool actual = IsEnabled();
+        if (actual == enabled)
+        {
+            state.AutoStartInitialized = true;
+            state.AutoStartUserDisabled = !enabled;
+            persistence.SaveWindowState(state);
+        }
+        return actual;
     }
 
-    public bool EnsureFirstRunAutoStartForReleaseExe(WindowStateData state, PersistenceService persistence, string? exePath = null)
+    public bool EnsureFirstRunAutoStartForReleaseExe(WindowStateData state, PersistenceService persistence, string? exePath = null, int? port = null)
     {
         var resolved = ResolveExecutablePath(exePath);
         if (string.IsNullOrWhiteSpace(resolved) || !IsReleasePackagedExecutable(resolved))
@@ -158,29 +198,32 @@ public sealed class AutoStartManager
             return IsEnabled();
         }
 
-        // First run of packaged release EXE when user hasn't explicitly disabled auto-start
-        if (!state.AutoStartInitialized && !state.AutoStartUserDisabled)
+        // New installs and entries removed outside the app stay off. Only migrate existing registrations.
+        var current = GetRegisteredCommand();
+        bool enabled = IsOwnedCommand(current, DefaultValueName, out var currentPort);
+        bool hasLegacy = TryGetLegacyEntry(out var legacyPort);
+        if (state.AutoStartUserDisabled)
         {
-            Enable(resolved);
+            if (hasLegacy) RemoveLegacyEntries();
+            return enabled;
+        }
+        if (!enabled && !hasLegacy)
+        {
+            return false;
+        }
+
+        var selectedPort = port ?? (enabled ? currentPort : legacyPort);
+        if (hasLegacy || !string.Equals(current, BuildCommand(resolved, selectedPort), StringComparison.OrdinalIgnoreCase))
+        {
+            Enable(resolved, selectedPort);
+            enabled = IsEnabled();
+        }
+        if (enabled && !state.AutoStartInitialized)
+        {
             state.AutoStartInitialized = true;
             persistence.SaveWindowState(state);
         }
-        else if (!state.AutoStartUserDisabled && (IsEnabled() || HasLegacyEntry()))
-        {
-            // Keep registered path fresh if upgraded from Coconut / RepoBubbles or moved to a newer publish path
-            var current = GetRegisteredCommand();
-            var expected = BuildCommand(resolved);
-            if (!string.Equals(current, expected, StringComparison.OrdinalIgnoreCase) || HasLegacyEntry())
-            {
-                Enable(resolved);
-            }
-        }
-        else if (state.AutoStartUserDisabled && HasLegacyEntry())
-        {
-            RemoveLegacyEntries();
-        }
-
-        return IsEnabled();
+        return enabled;
     }
 
     public static string? ResolveExecutablePath(string? overridePath = null)

@@ -14,9 +14,6 @@ public sealed class DataPaths
     public const int DefaultPort = 17890;
 
     public const string AppFolderName = "CoconutReminder";
-    public static readonly string[] LegacyAppFolderNames = ["Coconut", "RepoBubbles"];
-    private static readonly string[] MigratableFileNames = ["tasks.json", "tags.json", "window-state.json", "repos.json"];
-
     public string DataDirectory { get; }
     public bool IsDefaultDirectory { get; }
     public string TasksFilePath => Path.Combine(DataDirectory, "tasks.json");
@@ -62,123 +59,6 @@ public sealed class DataPaths
     public void EnsureDirectoryExists()
     {
         Directory.CreateDirectory(DataDirectory);
-    }
-
-    /// <summary>
-    /// Losslessly migrates tasks.json, tags.json, window-state.json, and repos.json from
-    /// legacy directories (%LocalAppData%\Coconut first, then %LocalAppData%\RepoBubbles)
-    /// when target files do not yet exist or are empty. Source directories are preserved.
-    /// </summary>
-    public bool MigrateFromLegacyIfNeeded(string? legacyDirectoryOverride = null)
-    {
-        if (!string.IsNullOrWhiteSpace(legacyDirectoryOverride))
-        {
-            return MigrateFromLegacyDirectories([legacyDirectoryOverride]);
-        }
-
-        if (!IsDefaultDirectory)
-        {
-            return false;
-        }
-
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var candidates = LegacyAppFolderNames.Select(name => Path.Combine(localAppData, name));
-        return MigrateFromLegacyDirectories(candidates);
-    }
-
-    public bool MigrateFromLegacyDirectories(IEnumerable<string> candidateLegacyDirs)
-    {
-        bool migratedAny = false;
-
-        foreach (var rawDir in candidateLegacyDirs)
-        {
-            if (string.IsNullOrWhiteSpace(rawDir))
-            {
-                continue;
-            }
-
-            string legacyDir;
-            try
-            {
-                legacyDir = Path.GetFullPath(rawDir.Trim());
-            }
-            catch
-            {
-                continue;
-            }
-
-            if (string.Equals(legacyDir, DataDirectory, StringComparison.OrdinalIgnoreCase) ||
-                !Directory.Exists(legacyDir))
-            {
-                continue;
-            }
-
-            try
-            {
-                foreach (var fileName in MigratableFileNames)
-                {
-                    var sourcePath = Path.Combine(legacyDir, fileName);
-                    var targetPath = Path.Combine(DataDirectory, fileName);
-                    if (CopyFileIfTargetMissingOrEmpty(sourcePath, targetPath))
-                    {
-                        migratedAny = true;
-                    }
-                }
-            }
-            catch
-            {
-                // Never block startup if legacy migration hits an IO error
-            }
-        }
-
-        return migratedAny;
-    }
-
-    private bool CopyFileIfTargetMissingOrEmpty(string sourcePath, string targetPath)
-    {
-        if (!File.Exists(sourcePath))
-        {
-            return false;
-        }
-
-        if (File.Exists(targetPath))
-        {
-            try
-            {
-                if (new FileInfo(targetPath).Length > 0)
-                {
-                    return false;
-                }
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        EnsureDirectoryExists();
-        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.Copy(sourcePath, tempPath, overwrite: true);
-            File.Move(tempPath, targetPath, overwrite: true);
-            return true;
-        }
-        catch
-        {
-            try
-            {
-                if (File.Exists(tempPath))
-                {
-                    File.Delete(tempPath);
-                }
-            }
-            catch
-            {
-                // ignore cleanup failure
-            }
-            return false;
-        }
     }
 
     public static int ResolvePort(int? overridePort = null, Func<string, string?>? getEnv = null)

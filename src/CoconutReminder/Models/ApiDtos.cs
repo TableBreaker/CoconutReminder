@@ -98,7 +98,7 @@ public sealed class HealthResponse
     public int ArchivedCount { get; set; }
 
     [JsonPropertyName("version")]
-    public string Version { get; set; } = "1.0.0";
+    public string Version { get; set; } = string.Empty;
 }
 
 public sealed class TaskListResponse

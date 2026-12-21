@@ -7,7 +7,7 @@ public sealed class TagStore
     public const int MaxKeyLength = 48;
     public const int MaxLabelLength = 32;
 
-    private static readonly TagDefinition DefaultMrMergeTag = new()
+    public static UpsertTagRequest CreateMrMergePreset() => new()
     {
         Key = TaskKindNormalizer.MrMerge,
         Label = "MR",
@@ -81,7 +81,6 @@ public sealed class TagStore
 
             if (loaded is null)
             {
-                _tags.Add(DefaultMrMergeTag.Clone());
                 PersistLocked();
             }
             else

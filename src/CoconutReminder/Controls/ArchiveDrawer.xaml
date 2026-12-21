@@ -1,0 +1,147 @@
+<UserControl x:Class="CoconutReminder.Controls.ArchiveDrawer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" IsHitTestVisible="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/CoconutReminder;component/Styles.xaml" />
+    </UserControl.Resources>
+
+    <Grid x:Name="ArchiveOverlay" Visibility="Collapsed">
+        <Rectangle x:Name="ArchiveScrim"
+                   Fill="#3C3B312B"
+                   Opacity="0"
+                   MouseLeftButtonDown="ArchiveScrim_MouseLeftButtonDown" />
+
+        <Grid x:Name="DrawerPanel"
+              VerticalAlignment="Bottom"
+              Height="430">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="ArchiveDrawerTranslate" Y="450" />
+            </Grid.RenderTransform>
+
+            <!-- Sibling shadow layer underneath drawer content (#4A3A2A warm shadow) -->
+            <Border CornerRadius="18,18,0,0"
+                    Background="#FAFAF5EC"
+                    IsHitTestVisible="False">
+                <Border.Effect>
+                    <DropShadowEffect Color="#4A3A2A"
+                                      BlurRadius="20"
+                                      ShadowDepth="4"
+                                      Direction="90"
+                                      Opacity="0.16" />
+                </Border.Effect>
+            </Border>
+
+            <Border CornerRadius="18,18,0,0"
+                    Background="#FAFAF5EC"
+                    BorderBrush="#DED1BC"
+                    BorderThickness="0,1.2,0,0"
+                    Padding="14,7,14,12"
+                    RenderOptions.ClearTypeHint="Enabled">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Drawer Handle (#D2C4AE) -->
+                    <Border Grid.Row="0"
+                            Width="34"
+                            Height="3.5"
+                            CornerRadius="2"
+                            Background="#D2C4AE"
+                            HorizontalAlignment="Center"
+                            Margin="0,0,0,7" />
+
+                    <!-- Drawer Header -->
+                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="ArchiveHeaderTitle"
+                                       Text="已归档 (0)"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="#3B312B" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="ClearArchiveButton"
+                                    Style="{StaticResource ActionPillButtonStyle}"
+                                    Content="清空已归档"
+                                    Padding="8,3"
+                                    FontSize="11"
+                                    Background="#F0E8DA"
+                                    BorderBrush="#E3D7C4"
+                                    Foreground="#7C6E60"
+                                    Margin="0,0,6,0"
+                                    Click="ClearArchiveButton_Click" />
+
+                            <Button Style="{StaticResource ActionPillButtonStyle}"
+                                    Content="⌄ 收起"
+                                    Padding="8,3"
+                                    FontSize="11"
+                                    Background="#EDE3D2"
+                                    BorderBrush="#D8C9B2"
+                                    Foreground="#3B312B"
+                                    Click="CloseArchiveButton_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Search Box (#F4EDE0 / #E0D3BF) -->
+                    <Grid x:Name="ArchiveSearchPanel" Grid.Row="2" Margin="0,0,0,8">
+                        <TextBox x:Name="ArchiveSearchBox"
+                                 Style="{StaticResource WarmTextBoxStyle}"
+                                 TextChanged="ArchiveSearchBox_TextChanged" />
+                        <TextBlock x:Name="ArchiveSearchPlaceholder"
+                                   Text="搜索任务名、项目、来源或说明..."
+                                   FontSize="11.5"
+                                   Foreground="#87796B"
+                                   IsHitTestVisible="False"
+                                   VerticalAlignment="Center"
+                                   Margin="11,0,0,0" />
+                    </Grid>
+
+                    <Grid x:Name="ClearArchivePanel" Grid.Row="2" Margin="0,0,0,8" Visibility="Collapsed">
+                        <TextBlock x:Name="ClearArchivePrompt" FontWeight="SemiBold" FontSize="12"
+                                   VerticalAlignment="Center" Foreground="#934435" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="CancelClearButton" Content="取消" Click="CancelClearButton_Click"
+                                    Style="{StaticResource ActionPillButtonStyle}" Background="#F0E8DA"
+                                    BorderBrush="#E3D7C4" Foreground="#6D5F52" Margin="0,0,6,0" />
+                            <Button x:Name="ConfirmClearButton" Content="全部删除" Click="ConfirmClearButton_Click"
+                                    Style="{StaticResource ActionPillButtonStyle}" Background="#984C3F"
+                                    BorderBrush="#984C3F" Foreground="White" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Compact Strip List -->
+                    <ScrollViewer x:Name="ArchiveScrollViewer" Grid.Row="3"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <ItemsControl x:Name="ArchiveItemsControl" />
+                            <Button x:Name="ShowMoreButton"
+                                    Content="显示更多"
+                                    Visibility="Collapsed"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,4,0,6"
+                                    Style="{StaticResource ActionPillButtonStyle}"
+                                    Background="#F0E8DA"
+                                    BorderBrush="#E3D7C4"
+                                    Foreground="#6D5F52"
+                                    Click="ShowMoreButton_Click" />
+                            <TextBlock x:Name="ArchiveEmptyText"
+                                       Text="暂无归档任务"
+                                       FontSize="12"
+                                       Foreground="#87796B"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,36,0,0"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -2,18 +2,20 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\coconut.ico</ApplicationIcon>
-    <!-- WPF requires app.manifest for PerMonitorV2 DPI awareness; WinForms is only referenced for NotifyIcon -->
-    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- The WPF entry point sets PerMonitorV2 before creating any HWND. The WinForms
+         analyzer assumes a WinForms entry point, but we only use tray and dialog controls. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <AssemblyName>CoconutReminder</AssemblyName>
     <RootNamespace>CoconutReminder</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <Company>CoconutReminder</Company>
     <Product>CoconutReminder</Product>
     <Description>CoconutReminder — Local Windows WPF desktop task bubble reminder widget with embedded HTTP API</Description>

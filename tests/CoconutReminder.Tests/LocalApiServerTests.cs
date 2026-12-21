@@ -270,14 +270,10 @@ public sealed class LocalApiServerTests
     [TestMethod]
     public async Task TagsApi_GetPostPutDelete_AndValidation()
     {
-        // 1. GET default seeded tag
+        // 1. A new profile starts without custom tags.
         var initial = await _client.GetFromJsonAsync<TagListResponse>("/api/tags", JsonOpts);
         Assert.IsNotNull(initial);
-        Assert.AreEqual(1, initial.Tags.Count);
-        Assert.AreEqual("mr_merge", initial.Tags[0].Key);
-        Assert.AreEqual("MR", initial.Tags[0].Label);
-        Assert.AreEqual("#C97E6D", initial.Tags[0].Color);
-        Assert.IsTrue(initial.Tags[0].HighlightRing);
+        Assert.AreEqual(0, initial.Tags.Count);
 
         // 2. POST new tag with #RGB shorthand
         var postResp = await _client.PostAsJsonAsync("/api/tags", new
