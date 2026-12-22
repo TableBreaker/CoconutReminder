@@ -12,7 +12,7 @@
 
 | Task Board | Add Task | Archive Drawer |
 | :---: | :---: | :---: |
-| [![Board showing 5 sample tasks across running, blocked, and queued states](docs/screenshots/board.png)](docs/screenshots/board.png) | [![Add task dialog expanded to show tags, details, and links](docs/screenshots/new-task.png)](docs/screenshots/new-task.png) | [![Archive drawer showing duration, outcome, and failure reason](docs/screenshots/archive.png)](docs/screenshots/archive.png) |
+| [![Board showing 5 sample tasks across running, blocked, and queued states](docs/screenshots/en/board.png)](docs/screenshots/en/board.png) | [![Add task dialog expanded to show tags, details, and links](docs/screenshots/en/new-task.png)](docs/screenshots/en/new-task.png) | [![Archive drawer showing duration, outcome, and failure reason](docs/screenshots/en/archive.png)](docs/screenshots/en/archive.png) |
 
 Screenshots use sample projects and tasks. Click any image to view full size.
 
