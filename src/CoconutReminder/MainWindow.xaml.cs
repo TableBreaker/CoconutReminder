@@ -29,6 +29,9 @@ public partial class MainWindow : Window
     private readonly RepoStore _repoStore;
     private readonly PersistenceService _persistence;
     private readonly WindowStateData _windowState;
+    private readonly int _port;
+    private readonly bool _apiOnline;
+    private readonly string? _apiError;
     private readonly DispatcherTimer _saveStateDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private Dictionary<string, string> _activeProjects = new();
     private string _selectedRepo;
@@ -37,6 +40,7 @@ public partial class MainWindow : Window
     private ScreenRect? _pendingInitialPhysicalBounds;
 
     public event Action? TopmostChangedByUi;
+    public event Action<string>? LanguageSelected;
     public event Action? ExitRequested;
 
     public MainWindow(TaskStore store, TagStore tagStore, RepoStore repoStore, PersistenceService persistence,
@@ -48,11 +52,14 @@ public partial class MainWindow : Window
         _repoStore = repoStore;
         _persistence = persistence;
         _windowState = windowState;
+        _port = port;
+        _apiOnline = apiOnline;
+        _apiError = apiError;
         _selectedRepo = string.IsNullOrWhiteSpace(windowState.SelectedRepo) ? "all" : windowState.SelectedRepo;
         if (!apiOnline)
         {
             ApiErrorBadge.Visibility = Visibility.Visible;
-            ApiErrorBadge.ToolTip = $"端口 {port} 启动失败。右键托盘图标查看解决方法。\n{apiError}";
+            ApiErrorBadge.ToolTip = L.Format("Str_Header_ApiOfflineTooltip", port, apiError ?? string.Empty);
         }
 
         Board.Initialize(store, tagStore, repoStore);
@@ -60,6 +67,7 @@ public partial class MainWindow : Window
         Board.DragRequested += DragWindow;
         History.Initialize(store, tagStore, repoStore);
         SettingsOverlay.Initialize(tagStore, repoStore, persistence.Paths.DataDirectory);
+        SettingsOverlay.LanguageSelected += lang => LanguageSelected?.Invoke(lang);
         TaskEditor.Submitted += request => _store.UpsertTask(request);
 
         RestoreWindowBounds();
@@ -89,6 +97,7 @@ public partial class MainWindow : Window
             _store.ArchiveCleared -= OnCleared;
             _tagStore.TagsChanged -= OnTagsChanged;
             _repoStore.ReposChanged -= OnReposChanged;
+            L.LanguageChanged -= OnLanguageChanged;
         };
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         _store.TaskAdded += OnAdded;
@@ -98,6 +107,7 @@ public partial class MainWindow : Window
         _store.ArchiveCleared += OnCleared;
         _tagStore.TagsChanged += OnTagsChanged;
         _repoStore.ReposChanged += OnReposChanged;
+        L.LanguageChanged += OnLanguageChanged;
     }
 
     // Store notifications can arrive from Kestrel, the watchdog, or the UI.
@@ -160,6 +170,20 @@ public partial class MainWindow : Window
         SettingsOverlay.RefreshRepos();
     });
 
+    private void OnLanguageChanged() => OnUi(() =>
+    {
+        if (!_apiOnline)
+        {
+            ApiErrorBadge.ToolTip = L.Format("Str_Header_ApiOfflineTooltip", _port, _apiError ?? string.Empty);
+        }
+        ApplyTopmostVisual(Topmost);
+        UpdateWindowChrome();
+        RefreshFiltersAndArchive();
+        Board.RefreshStyles();
+        if (TaskEditor.IsOpen) TaskEditor.RefreshTags(_tagStore.GetTags());
+        SettingsOverlay.RefreshLanguage();
+    });
+
     private void RefreshFiltersAndArchive()
     {
         RebuildFilterPills();
@@ -168,7 +192,7 @@ public partial class MainWindow : Window
 
     private void RefreshArchive()
     {
-        ArchiveTriggerText.Text = $"⌃ 已归档 ({_store.GetCounts().ArchivedCount})";
+        ArchiveTriggerText.Text = L.Format("Str_Archive_Trigger", _store.GetCounts().ArchivedCount);
         History.Refresh();
     }
 
@@ -261,7 +285,7 @@ public partial class MainWindow : Window
         FilterPillsPanel.Children.Clear();
         FilterBar.Visibility = filters.Keys.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (filters.Keys.Count == 0) return;
-        FilterPillsPanel.Children.Add(CreateFilterPill("all", $"全部 ({_activeProjects.Count})", _selectedRepo == "all", "#4A3F37"));
+        FilterPillsPanel.Children.Add(CreateFilterPill("all", L.Format("Str_Filter_All", _activeProjects.Count), _selectedRepo == "all", "#4A3F37"));
         foreach (var repo in filters.Keys)
         {
             var theme = _repoStore.ResolveTheme(repo);
@@ -438,14 +462,14 @@ public partial class MainWindow : Window
             TopmostButton.Background = FreezeBrush("#EDE3D2");
             TopmostButton.BorderBrush = FreezeBrush("#D8C9B2");
             TopmostButton.Foreground = FreezeBrush("#6E5945");
-            TopmostButton.ToolTip = "已置顶（点击取消）";
+            TopmostButton.ToolTip = L.Get("Str_Header_TopmostPinned");
         }
         else
         {
             TopmostButton.Background = WpfBrushes.Transparent;
             TopmostButton.BorderBrush = WpfBrushes.Transparent;
             TopmostButton.Foreground = FreezeBrush("#87796B");
-            TopmostButton.ToolTip = "窗口置顶";
+            TopmostButton.ToolTip = L.Get("Str_Header_Topmost");
         }
     }
 
@@ -487,7 +511,7 @@ public partial class MainWindow : Window
     private void UpdateWindowChrome()
     {
         bool maximized = WindowState == WindowState.Maximized;
-        string action = maximized ? "还原" : "最大化";
+        string action = L.Get(maximized ? "Str_Header_Restore" : "Str_Header_Maximize");
         MaximizeButton.ToolTip = action;
         System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, action);
         MaximizeIcon.Data = Geometry.Parse(maximized

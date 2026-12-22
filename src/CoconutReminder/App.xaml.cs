@@ -45,6 +45,7 @@ public partial class App : WpfApplication
         dataPaths.MigrateFromLegacyIfNeeded();
         _persistence = new PersistenceService(dataPaths);
         _windowState = _persistence.LoadWindowState();
+        L.Apply(_windowState.Language);
 
         var repoStore = new RepoStore(_persistence);
         repoStore.LoadFromDisk();
@@ -81,14 +82,17 @@ public partial class App : WpfApplication
                 _mainWindow = new MainWindow(_store, tagStore, repoStore, _persistence, _windowState,
                     boundPort, _apiServer.IsRunning, _apiServer.LastError);
                 _mainWindow.TopmostChangedByUi += RefreshTrayState;
+                _mainWindow.LanguageSelected += ChangeLanguage;
                 _mainWindow.ExitRequested += () => _ = ShutdownGracefullyAsync();
                 MainWindow = _mainWindow;
             }
             return _mainWindow;
         }
 
-        string? apiHelp = _apiServer.IsRunning ? null : BuildApiHelp(dataPaths, port, _apiServer.LastError);
-        _tray = new TrayIconManager(boundPort, dataPaths.IsDefaultDirectory, apiHelp);
+        Func<string>? apiHelpProvider = _apiServer.IsRunning
+            ? null
+            : () => BuildApiHelp(dataPaths, port, _apiServer.LastError);
+        _tray = new TrayIconManager(boundPort, dataPaths.IsDefaultDirectory, apiHelpProvider);
         int? autoStartPort = cliPort ?? (port == DataPaths.DefaultPort ? null : port);
         if (dataPaths.IsDefaultDirectory)
         {
@@ -100,7 +104,7 @@ public partial class App : WpfApplication
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
             {
-                _tray.ShowBalloon("无法读取或更新开机自启动设置", ex.Message, System.Windows.Forms.ToolTipIcon.Warning);
+                _tray.ShowBalloon(L.Get("Str_App_AutoStartReadErrorTitle"), ex.Message, System.Windows.Forms.ToolTipIcon.Warning);
             }
         }
 
@@ -118,14 +122,35 @@ public partial class App : WpfApplication
         _store.TaskAdded += _ => Dispatcher.BeginInvoke(RefreshTrayState);
         _store.TaskRemoved += _ => Dispatcher.BeginInvoke(RefreshTrayState);
         _store.TaskCompleted += _ => Dispatcher.BeginInvoke(RefreshTrayState);
+        L.LanguageChanged += OnLanguageChanged;
 
         if (!startInTray) GetOrCreateWindow().Show();
         RefreshTrayState();
-        if (apiHelp is not null)
+        if (apiHelpProvider is not null)
         {
-            _tray.ShowBalloon($"本地 API 未启动 (:{port})", "仍可手动添加任务。右键托盘图标查看解决方法。",
+            _tray.ShowBalloon(
+                L.Format("Str_App_ApiNotStartedBalloonTitle", port),
+                L.Get("Str_App_ApiNotStartedBalloonBody"),
                 System.Windows.Forms.ToolTipIcon.Warning);
         }
+    }
+
+    private void ChangeLanguage(string preference)
+    {
+        var normalized = AppLanguage.NormalizePreference(preference);
+        _windowState.Language = normalized;
+        _persistence?.SaveWindowState(_windowState);
+        L.Apply(normalized);
+    }
+
+    private void OnLanguageChanged()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_isShuttingDown) return;
+            _tray?.ApplyLanguage();
+            RefreshTrayState();
+        });
     }
 
     private static string BuildApiHelp(DataPaths dataPaths, int port, string? error)
@@ -134,10 +159,7 @@ public partial class App : WpfApplication
         string exe = Environment.ProcessPath ?? "CoconutReminder.exe";
         string dataArg = dataPaths.IsDefaultDirectory ? "" : $" --data-dir {Quote(dataPaths.DataDirectory)}";
         int alternatePort = port == 17891 ? 17892 : 17891;
-        return $"本地 API 无法在端口 {port} 启动，仍可手动添加任务。\n\n{error}\n\n" +
-               $"如果端口被占用，请从托盘退出后，用 PowerShell 指定空闲端口重新启动。\n" +
-               $"& {Quote(exe)}{dataArg} --port {alternatePort}\n\n" +
-               "请同步修改推送脚本使用的端口。按 Ctrl+C 可复制此消息。";
+        return L.Format("Str_App_ApiHelpBody", port, error ?? string.Empty, Quote(exe), dataArg, alternatePort);
     }
 
     private static void ParseCliArgs(string[] args, out string? dataDir, out int? port, out bool startInTray)
@@ -224,16 +246,20 @@ public partial class App : WpfApplication
                 _autoStartEnabled = _autoStart.SetEnabled(enabled, _windowState, _persistence, port: autoStartPort);
                 if (_autoStartEnabled != enabled)
                 {
-                    _tray.ShowBalloon("开机自启动设置未更改", "请检查程序文件名和同名启动项。",
+                    _tray.ShowBalloon(
+                        L.Get("Str_App_AutoStartUnchangedTitle"),
+                        L.Get("Str_App_AutoStartUnchangedBody"),
                         System.Windows.Forms.ToolTipIcon.Warning);
                 }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
             {
-                _tray.ShowBalloon("无法更改开机自启动设置", ex.Message, System.Windows.Forms.ToolTipIcon.Warning);
+                _tray.ShowBalloon(L.Get("Str_App_AutoStartWriteErrorTitle"), ex.Message, System.Windows.Forms.ToolTipIcon.Warning);
             }
             RefreshTrayState();
         });
+
+        _tray.LanguageSelected += lang => Dispatcher.BeginInvoke(() => ChangeLanguage(lang));
 
         _tray.CopyApiUrlRequested += () => Dispatcher.BeginInvoke(() =>
         {
@@ -241,7 +267,7 @@ public partial class App : WpfApplication
             try
             {
                 WpfClipboard.SetText(_apiServer.BaseUrl);
-                _tray.ShowBalloon("CoconutReminder", $"已复制 API 地址：{_apiServer.BaseUrl}");
+                _tray.ShowBalloon("CoconutReminder", L.Format("Str_App_CopiedApiUrl", _apiServer.BaseUrl));
             }
             catch
             {
@@ -266,7 +292,6 @@ public partial class App : WpfApplication
         };
 
         _tray.ExitRequested += () => Dispatcher.BeginInvoke(() => _ = ShutdownGracefullyAsync());
-
     }
 
     private void OnTaskCompletedForTray(TaskTransitionEventArgs args)
@@ -281,19 +306,21 @@ public partial class App : WpfApplication
             Dispatcher.BeginInvoke(() =>
             {
                 _tray.ShowBalloon(
-                    $"CoconutReminder · 任务完成 ({args.Task.Repo})",
+                    L.Format("Str_App_TaskDoneTitle", args.Task.Repo),
                     $"{args.Task.Name} ({TaskItem.FormatDuration(args.Task.GetDuration())})",
                     System.Windows.Forms.ToolTipIcon.Info);
             });
         }
         else if (args.Task.Status == BubbleTaskStatus.Failed)
         {
-            var reason = string.IsNullOrWhiteSpace(args.Task.Detail) ? "任务已标记失败并归档" : args.Task.Detail;
+            var reason = string.IsNullOrWhiteSpace(args.Task.Detail)
+                ? L.Get("Str_App_TaskFailedFallback")
+                : args.Task.Detail;
             Dispatcher.BeginInvoke(() =>
             {
                 _tray.ShowBalloon(
-                    $"CoconutReminder · 任务失败 ({args.Task.Repo})",
-                    $"{args.Task.Name}：{reason}",
+                    L.Format("Str_App_TaskFailedTitle", args.Task.Repo),
+                    $"{args.Task.Name}: {reason}",
                     System.Windows.Forms.ToolTipIcon.Warning);
             });
         }
@@ -318,6 +345,7 @@ public partial class App : WpfApplication
         }
 
         _isShuttingDown = true;
+        L.LanguageChanged -= OnLanguageChanged;
 
         try
         {

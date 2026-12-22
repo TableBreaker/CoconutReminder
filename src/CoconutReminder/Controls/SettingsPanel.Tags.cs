@@ -12,6 +12,8 @@ public partial class SettingsPanel
     private string? _editingTagKey;
     private bool _isUpdatingTagForm;
     private bool _tagKeyManuallyEdited;
+    private bool _tagFormUsingMrPreset;
+    private bool _tagRemovedNoticeActive;
 
     private void ResetTagForm_Click(object sender, RoutedEventArgs e)
     {
@@ -27,16 +29,34 @@ public partial class SettingsPanel
         TagLabelBox.Focus();
     }
 
+    private void RefreshTagFormLabels()
+    {
+        if (_editingTagKey is not null)
+        {
+            TagFormModeText.Text = L.Get("Str_Settings_TagEditTitle");
+            TagFormHintText.Text = L.Get("Str_Settings_KeyImmutableHint");
+            TagSaveButton.Content = L.Get("Str_Settings_SaveChangesButton");
+        }
+        else
+        {
+            TagFormModeText.Text = L.Get("Str_Settings_TagAddTitle");
+            TagFormHintText.Text = _tagRemovedNoticeActive
+                ? L.Get("Str_Settings_TagRemovedHint")
+                : (_tagFormUsingMrPreset ? L.Get("Str_Settings_MrPresetHint") : L.Get("Str_Settings_SaveHint"));
+            TagSaveButton.Content = L.Get("Str_Settings_AddTagButton");
+        }
+    }
+
     private void ResetTagFormToCreateMode(UpsertTagRequest? preset = null)
     {
         _editingTagKey = null;
         _tagKeyManuallyEdited = preset is not null;
+        _tagFormUsingMrPreset = preset is not null;
+        _tagRemovedNoticeActive = false;
         _isUpdatingTagForm = true;
         try
         {
-            TagFormModeText.Text = "新增标签";
-            TagFormHintText.Text = preset is null ? "保存后生效" : "已填入 MR 模板，保存后生效";
-            TagSaveButton.Content = "添加标签";
+            RefreshTagFormLabels();
             TagLabelBox.Text = preset?.Label ?? string.Empty;
             TagKeyBox.Text = preset?.Key ?? string.Empty;
             TagKeyBox.IsReadOnly = false;
@@ -57,12 +77,12 @@ public partial class SettingsPanel
     {
         _editingTagKey = tag.Key;
         _tagKeyManuallyEdited = true;
+        _tagFormUsingMrPreset = false;
+        _tagRemovedNoticeActive = false;
         _isUpdatingTagForm = true;
         try
         {
-            TagFormModeText.Text = "编辑标签";
-            TagFormHintText.Text = "标识不可修改";
-            TagSaveButton.Content = "保存修改";
+            RefreshTagFormLabels();
             TagLabelBox.Text = tag.Label;
             TagKeyBox.Text = tag.Key;
             TagKeyBox.IsReadOnly = true;
@@ -88,11 +108,11 @@ public partial class SettingsPanel
         {
             // A remote deletion should not discard a draft currently being edited.
             _editingTagKey = null;
+            _tagFormUsingMrPreset = false;
+            _tagRemovedNoticeActive = true;
             TagKeyBox.IsReadOnly = false;
             TagKeyBox.Background = FreezeBrush("#F4EDE0");
-            TagFormModeText.Text = "新增标签";
-            TagFormHintText.Text = "原标签已移除，可重新添加";
-            TagSaveButton.Content = "添加标签";
+            RefreshTagFormLabels();
         }
 
         TagManagerListControl.Items.Clear();
@@ -117,11 +137,11 @@ public partial class SettingsPanel
             style.CreateBadgeBorderBrush(), style.CreateBadgeForegroundBrush()));
         if (tag.HighlightRing)
         {
-            labels.Children.Add(CreateLabelPill("双环", FreezeBrush("#F0E8DA"),
+            labels.Children.Add(CreateLabelPill(L.Get("Str_Settings_DoubleRingPill"), FreezeBrush("#F0E8DA"),
                 style.CreateBadgeBorderBrush(), style.CreateBadgeForegroundBrush()));
         }
 
-        return BuildManagerRow(labels, tag.Key, isSelected, $"删除标签 {tag.Key}",
+        return BuildManagerRow(labels, tag.Key, isSelected, L.Format("Str_Settings_DeleteTagTooltip", tag.Key),
             () => LoadTagIntoForm(tag), () =>
             {
                 _tagStore.DeleteTag(tag.Key);
@@ -216,7 +236,7 @@ public partial class SettingsPanel
 
         if (!TagColorHelper.TryNormalizeHex(TagColorBox.Text, out var normalizedColor, out _))
         {
-            ShowTagFormError("请输入合法的 #RGB 或 #RRGGBB Hex 颜色（例如 #C97E6D）");
+            ShowTagFormError(L.Format("Str_Settings_InvalidHexColor", "#C97E6D"));
             TagColorBox.Focus();
             return;
         }
@@ -260,7 +280,7 @@ public partial class SettingsPanel
         var keyText = (TagKeyBox.Text ?? string.Empty).Trim();
         var previewLabel = !string.IsNullOrEmpty(labelText)
             ? labelText
-            : (!string.IsNullOrEmpty(keyText) ? keyText : "预览");
+            : (!string.IsNullOrEmpty(keyText) ? keyText : L.Get("Str_Settings_Preview"));
 
         bool highlight = TagHighlightRingCheckBox.IsChecked == true;
         bool validColor = TagColorHelper.TryNormalizeHex(TagColorBox.Text, out var normalizedHex, out _);
@@ -286,13 +306,13 @@ public partial class SettingsPanel
             TagPreviewDoubleRing.Visibility = Visibility.Visible;
             TagPreviewGlowRing.Fill = BuildPreviewHaloBrush(style.AccentColor);
             TagPreviewGlowRing.Visibility = Visibility.Visible;
-            TagPreviewRingText.Text = "双环已开";
+            TagPreviewRingText.Text = L.Get("Str_Settings_DoubleRingOn");
         }
         else
         {
             TagPreviewDoubleRing.Visibility = Visibility.Collapsed;
             TagPreviewGlowRing.Visibility = Visibility.Collapsed;
-            TagPreviewRingText.Text = "仅胶囊";
+            TagPreviewRingText.Text = L.Get("Str_Settings_CapsuleOnly");
         }
 
         RebuildPresetColorDots(
@@ -307,7 +327,7 @@ public partial class SettingsPanel
 
         if (!validColor && !string.IsNullOrWhiteSpace(TagColorBox.Text))
         {
-            ShowTagFormError("颜色格式应为 #RGB 或 #RRGGBB（例如 #C97E6D）");
+            ShowTagFormError(L.Format("Str_Settings_InvalidColorFormat", "#C97E6D"));
         }
     }
 

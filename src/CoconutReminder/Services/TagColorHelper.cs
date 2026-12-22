@@ -15,16 +15,16 @@ public static class TagColorHelper
     public static readonly WpfColor WarmDarkNeutralColor = WpfColor.FromRgb(0x4F, 0x45, 0x3D);
     private static readonly WpfColor DeepEspressoFallback = WpfColor.FromRgb(0x3B, 0x31, 0x2B);
 
-    public static readonly (string Hex, string Name)[] MorandiPresets =
+    public static (string Hex, string Name)[] MorandiPresets =>
     [
-        ("#C97E6D", "陶土玫瑰"),
-        ("#C69A53", "暖姜麦金"),
-        ("#7FA17B", "鼠尾草绿"),
-        ("#7E93A6", "雾灰蓝"),
-        ("#A48996", "干枯藕粉"),
-        ("#C2956B", "焦糖奶茶"),
-        ("#BC6C5E", "赤陶砖红"),
-        ("#7A6C5E", "暖棕灰")
+        ("#C97E6D", L.Get("Str_Color_TerracottaRose")),
+        ("#C69A53", L.Get("Str_Color_WarmWheatGold")),
+        ("#7FA17B", L.Get("Str_Color_SageGreen")),
+        ("#7E93A6", L.Get("Str_Color_SlateMist")),
+        ("#A48996", L.Get("Str_Color_DustyRose")),
+        ("#C2956B", L.Get("Str_Color_CaramelMilkTea")),
+        ("#BC6C5E", L.Get("Str_Color_BrickRed")),
+        ("#7A6C5E", L.Get("Str_Color_WarmBrownGray"))
     ];
 
     /// <summary>

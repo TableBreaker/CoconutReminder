@@ -59,7 +59,7 @@
                     <Grid Grid.Row="1" Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="ArchiveHeaderTitle"
-                                       Text="已归档 (0)"
+                                       Text="Archived (0)"
                                        FontSize="13.5"
                                        FontWeight="SemiBold"
                                        Foreground="#3B312B" />
@@ -68,7 +68,7 @@
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button x:Name="ClearArchiveButton"
                                     Style="{StaticResource ActionPillButtonStyle}"
-                                    Content="清空已归档"
+                                    Content="{DynamicResource Str_Archive_Clear}"
                                     Padding="8,3"
                                     FontSize="11"
                                     Background="#F0E8DA"
@@ -78,7 +78,7 @@
                                     Click="ClearArchiveButton_Click" />
 
                             <Button Style="{StaticResource ActionPillButtonStyle}"
-                                    Content="⌄ 收起"
+                                    Content="{DynamicResource Str_Archive_Collapse}"
                                     Padding="8,3"
                                     FontSize="11"
                                     Background="#EDE3D2"
@@ -94,7 +94,7 @@
                                  Style="{StaticResource WarmTextBoxStyle}"
                                  TextChanged="ArchiveSearchBox_TextChanged" />
                         <TextBlock x:Name="ArchiveSearchPlaceholder"
-                                   Text="搜索任务名、项目、来源或说明..."
+                                   Text="{DynamicResource Str_Archive_SearchPlaceholder}"
                                    FontSize="11.5"
                                    Foreground="#87796B"
                                    IsHitTestVisible="False"
@@ -106,10 +106,10 @@
                         <TextBlock x:Name="ClearArchivePrompt" FontWeight="SemiBold" FontSize="12"
                                    VerticalAlignment="Center" Foreground="#934435" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="CancelClearButton" Content="取消" Click="CancelClearButton_Click"
+                            <Button x:Name="CancelClearButton" Content="{DynamicResource Str_Archive_Cancel}" Click="CancelClearButton_Click"
                                     Style="{StaticResource ActionPillButtonStyle}" Background="#F0E8DA"
                                     BorderBrush="#E3D7C4" Foreground="#6D5F52" Margin="0,0,6,0" />
-                            <Button x:Name="ConfirmClearButton" Content="全部删除" Click="ConfirmClearButton_Click"
+                            <Button x:Name="ConfirmClearButton" Content="{DynamicResource Str_Archive_DeleteAll}" Click="ConfirmClearButton_Click"
                                     Style="{StaticResource ActionPillButtonStyle}" Background="#984C3F"
                                     BorderBrush="#984C3F" Foreground="White" />
                         </StackPanel>
@@ -122,7 +122,7 @@
                         <StackPanel>
                             <ItemsControl x:Name="ArchiveItemsControl" />
                             <Button x:Name="ShowMoreButton"
-                                    Content="显示更多"
+                                    Content="{DynamicResource Str_Archive_ShowMore}"
                                     Visibility="Collapsed"
                                     HorizontalAlignment="Center"
                                     Margin="0,4,0,6"
@@ -132,7 +132,7 @@
                                     Foreground="#6D5F52"
                                     Click="ShowMoreButton_Click" />
                             <TextBlock x:Name="ArchiveEmptyText"
-                                       Text="暂无归档任务"
+                                       Text="{DynamicResource Str_Archive_Empty}"
                                        FontSize="12"
                                        Foreground="#87796B"
                                        HorizontalAlignment="Center"

@@ -35,27 +35,27 @@ public sealed class TagStore
 
         if (string.IsNullOrWhiteSpace(rawKey))
         {
-            error = "标签标识 key 不能为空";
+            error = L.Get("Str_Error_TagKeyEmpty");
             return false;
         }
 
         var trimmed = rawKey.Trim().ToLowerInvariant();
         if (trimmed is "general" or "normal" or "default")
         {
-            error = "key 不能使用保留字 general / normal / default";
+            error = L.Get("Str_Error_TagKeyReserved");
             return false;
         }
 
         var canonical = TaskKindNormalizer.Normalize(trimmed);
         if (canonical == TaskKindNormalizer.General)
         {
-            error = "key 不能使用保留字 general / normal / default";
+            error = L.Get("Str_Error_TagKeyReserved");
             return false;
         }
 
         if (canonical.Length > MaxKeyLength)
         {
-            error = $"key 长度不能超过 {MaxKeyLength} 个字符";
+            error = L.Format("Str_Error_KeyTooLong", MaxKeyLength);
             return false;
         }
 
@@ -63,7 +63,7 @@ public sealed class TagStore
         {
             if (char.IsWhiteSpace(c) || char.IsControl(c) || c is '/' or '\\' or '?' or '#' or '&' or '%')
             {
-                error = "key 不能包含空白或 URL 特殊字符（/ \\ ? # & %）";
+                error = L.Get("Str_Error_TagKeyInvalidChars");
                 return false;
             }
         }
@@ -280,7 +280,7 @@ public sealed class TagStore
 
         if (!TagColorHelper.TryNormalizeHex(request.Color, out var colorHex, out _))
         {
-            throw new ArgumentException("颜色必须是合法的 #RGB 或 #RRGGBB Hex 值", nameof(request));
+            throw new ArgumentException(L.Get("Str_Error_InvalidHexValue"), nameof(request));
         }
 
         var label = NormalizeLabel(request.Label, key);

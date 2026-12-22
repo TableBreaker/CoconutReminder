@@ -27,20 +27,20 @@ public sealed class RepoStore
 
         if (string.IsNullOrWhiteSpace(rawKey))
         {
-            error = "项目标识 key 不能为空";
+            error = L.Get("Str_Error_RepoKeyEmpty");
             return false;
         }
 
         var trimmed = rawKey.Trim().ToLowerInvariant();
         if (trimmed is "all")
         {
-            error = "key 不能使用保留字 all";
+            error = L.Get("Str_Error_RepoKeyReserved");
             return false;
         }
 
         if (trimmed.Length > MaxKeyLength)
         {
-            error = $"key 长度不能超过 {MaxKeyLength} 个字符";
+            error = L.Format("Str_Error_KeyTooLong", MaxKeyLength);
             return false;
         }
 
@@ -48,7 +48,7 @@ public sealed class RepoStore
         {
             if (char.IsWhiteSpace(c) || char.IsControl(c) || c is '/' or '\\' or '?' or '#' or '&' or '%')
             {
-                error = "key 不能包含空白或特殊字符（/ \\ ? # & %）";
+                error = L.Get("Str_Error_RepoKeyInvalidChars");
                 return false;
             }
         }
@@ -305,7 +305,7 @@ public sealed class RepoStore
 
         if (!TagColorHelper.TryNormalizeHex(request.Color, out var colorHex, out _))
         {
-            throw new ArgumentException("颜色必须是合法的 #RGB 或 #RRGGBB Hex 值", nameof(request));
+            throw new ArgumentException(L.Get("Str_Error_InvalidHexValue"), nameof(request));
         }
 
         var displayName = NormalizeDisplayName(request.DisplayName, key);

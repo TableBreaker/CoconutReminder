@@ -183,7 +183,7 @@
                        FontWeight="Bold"
                        HorizontalAlignment="Center" />
             <TextBlock x:Name="ArchiveLabel"
-                       Text="已归档"
+                       Text="{DynamicResource Str_Status_Archived}"
                        FontSize="11"
                        FontWeight="SemiBold"
                        HorizontalAlignment="Center"

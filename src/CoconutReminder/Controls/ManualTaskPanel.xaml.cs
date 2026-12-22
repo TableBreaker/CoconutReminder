@@ -36,7 +36,7 @@ public partial class ManualTaskPanel : System.Windows.Controls.UserControl
     public void RefreshTags(IEnumerable<TagDefinition> tags, string? preferred = null)
     {
         var draft = preferred ?? AddTagCombo.SelectedValue as string;
-        var options = new List<TagDefinition> { new() { Key = TaskKindNormalizer.General, Label = "无标签" } };
+        var options = new List<TagDefinition> { new() { Key = TaskKindNormalizer.General, Label = L.Get("Str_Manual_NoTag") } };
         options.AddRange(tags);
         AddTagCombo.ItemsSource = options;
         AddTagCombo.SelectedValue = draft;
@@ -67,7 +67,7 @@ public partial class ManualTaskPanel : System.Windows.Controls.UserControl
         if (url.Length != 0 && !TaskKindNormalizer.TryGetSafeHttpUrl(url, out _))
         {
             MoreOptions.IsExpanded = true;
-            InputError.Text = "请输入以 http:// 或 https:// 开头的完整链接";
+            InputError.Text = L.Get("Str_Manual_InvalidUrl");
             InputError.Visibility = Visibility.Visible;
             AddUrlBox.Focus();
             InputError.BringIntoView();

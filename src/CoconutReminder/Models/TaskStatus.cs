@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CoconutReminder.Services;
 
 namespace CoconutReminder.Models;
 
@@ -35,13 +36,13 @@ public static class BubbleTaskStatusExtensions
 
     public static string ToDisplayLabel(this BubbleTaskStatus status) => status switch
     {
-        BubbleTaskStatus.Running => "进行中",
-        BubbleTaskStatus.Blocked => "等待/阻塞",
-        BubbleTaskStatus.Queued => "排队中",
-        BubbleTaskStatus.Done => "完成",
-        BubbleTaskStatus.Failed => "失败",
-        BubbleTaskStatus.Cancelled => "已取消",
-        _ => "进行中"
+        BubbleTaskStatus.Running => L.Get("Str_Status_Running"),
+        BubbleTaskStatus.Blocked => L.Get("Str_Status_Blocked"),
+        BubbleTaskStatus.Queued => L.Get("Str_Status_Queued"),
+        BubbleTaskStatus.Done => L.Get("Str_Status_Done"),
+        BubbleTaskStatus.Failed => L.Get("Str_Status_Failed"),
+        BubbleTaskStatus.Cancelled => L.Get("Str_Status_Cancelled"),
+        _ => L.Get("Str_Status_Running")
     };
 
     public static bool TryParseApiString(string? raw, out BubbleTaskStatus status)

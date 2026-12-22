@@ -53,7 +53,7 @@ public partial class ArchiveDrawer : System.Windows.Controls.UserControl
         DismissClearPrompt();
         if (IsOpen) (_archive, _archiveRevision) = _store.GetArchiveSnapshot();
         int count = IsOpen ? _archive.Count : _store.GetCounts().ArchivedCount;
-        ArchiveHeaderTitle.Text = $"已归档 ({count})";
+        ArchiveHeaderTitle.Text = L.Format("Str_Archive_Header", count);
         ClearArchiveButton.IsEnabled = count > 0;
         if (!IsOpen) return;
 
@@ -146,7 +146,7 @@ public partial class ArchiveDrawer : System.Windows.Controls.UserControl
     {
         int count = _archive.Count;
         if (!IsOpen || count == 0) return;
-        ClearArchivePrompt.Text = $"删除全部 {count} 条归档？";
+        ClearArchivePrompt.Text = L.Format("Str_Archive_ClearPrompt", count);
         ClearArchivePanel.Visibility = Visibility.Visible;
         ArchiveSearchPanel.Visibility = Visibility.Collapsed;
         ClearArchiveButton.IsEnabled = false;
@@ -203,7 +203,7 @@ public partial class ArchiveDrawer : System.Windows.Controls.UserControl
 
         ArchiveItemsControl.Items.Clear();
         AppendVisibleCards();
-        ArchiveEmptyText.Text = query.Length == 0 ? "暂无归档任务" : "没有匹配的归档任务";
+        ArchiveEmptyText.Text = query.Length == 0 ? L.Get("Str_Archive_Empty") : L.Get("Str_Archive_NoMatches");
         ArchiveEmptyText.Visibility = _matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -340,9 +340,9 @@ public partial class ArchiveDrawer : System.Windows.Controls.UserControl
 
         (string statusText, string statusBg, string? statusBorder, string statusFg) = item.Status switch
         {
-            BubbleTaskStatus.Done => ("✓ 完成", "#E5EFE3", "#C4D8C1", "#486846"),
-            BubbleTaskStatus.Failed => ("✕ 失败", "#F3E2DE", null, "#8F4437"),
-            _ => ("⊘ 已取消", "#EAE2D6", null, "#7A6D60")
+            BubbleTaskStatus.Done => (L.Get("Str_Archive_StatusDone"), "#E5EFE3", "#C4D8C1", "#486846"),
+            BubbleTaskStatus.Failed => (L.Get("Str_Archive_StatusFailed"), "#F3E2DE", null, "#8F4437"),
+            _ => (L.Get("Str_Archive_StatusCancelled"), "#EAE2D6", null, "#7A6D60")
         };
 
         if (TaskKindNormalizer.TryGetSafeHttpUrl(item.Url, out var archivedUrl))
@@ -360,7 +360,7 @@ public partial class ArchiveDrawer : System.Windows.Controls.UserControl
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = $"打开链接：{archivedUrl}"
+                ToolTip = L.Format("Str_Archive_OpenLinkTooltip", archivedUrl)
             };
             openUrlBtn.Template = BuildRoundedButtonTemplate(6);
             openUrlBtn.Click += (_, _) => OpenSafeUrlInBrowser(archivedUrl);
@@ -395,7 +395,7 @@ public partial class ArchiveDrawer : System.Windows.Controls.UserControl
             Foreground = FreezeBrush("#87796B"),
             FontSize = 13,
             Cursor = System.Windows.Input.Cursors.Hand,
-            ToolTip = "删除该条记录"
+            ToolTip = L.Get("Str_Archive_DeleteTooltip")
         };
         deleteBtn.Template = BuildRoundedButtonTemplate(6);
         long revision = _archiveRevision;

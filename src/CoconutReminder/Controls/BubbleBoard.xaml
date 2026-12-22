@@ -34,7 +34,7 @@
                 </Canvas>
             </Grid>
             <TextBlock x:Name="EmptyTitleText"
-                       Text="暂无进行中任务"
+                       Text="{DynamicResource Str_Board_EmptyAll}"
                        IsHitTestVisible="False"
                        TextTrimming="CharacterEllipsis"
                        FontSize="13.5"
@@ -43,7 +43,7 @@
                        HorizontalAlignment="Center" />
             <Button x:Name="EmptyAddButton"
                     Style="{StaticResource ActionPillButtonStyle}"
-                    Content="＋ 添加任务"
+                    Content="{DynamicResource Str_Board_AddTaskButton}"
                     HorizontalAlignment="Center"
                     Margin="0,12,0,0"
                     Padding="16,7"
@@ -154,7 +154,7 @@
 
                         <Button x:Name="HoverOpenUrlButton"
                                 Style="{StaticResource ActionPillButtonStyle}"
-                                Content="↗ 打开关联链接"
+                                Content="{DynamicResource Str_Hover_OpenLink}"
                                 Background="#F0E8DA"
                                 BorderBrush="#DDD0BC"
                                 Foreground="#5F5144"
@@ -171,7 +171,7 @@
 
                             <Button Grid.Column="0"
                                     Style="{StaticResource ActionPillButtonStyle}"
-                                    Content="✓ 完成归档"
+                                    Content="{DynamicResource Str_Hover_Complete}"
                                     Background="#E5EFE3"
                                     BorderBrush="#C4D8C1"
                                     Foreground="#486846"
@@ -179,7 +179,7 @@
 
                             <Button Grid.Column="2"
                                     Style="{StaticResource ActionPillButtonStyle}"
-                                    Content="✕ 标记失败"
+                                    Content="{DynamicResource Str_Hover_Fail}"
                                     Background="#F3E2DE"
                                     BorderBrush="#DEC0B9"
                                     Foreground="#8F4437"

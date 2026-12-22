@@ -1,12 +1,12 @@
 ﻿<#
 .SYNOPSIS
-    CoconutReminder 本地任务中心命令行工具（一行调用 HTTP API）。
+    CoconutReminder local task hub CLI (one-line wrapper for the local HTTP API).
 .EXAMPLE
     .\scripts\taskhub.ps1 health
-    .\scripts\taskhub.ps1 start web-app "构建前端生产包" -Id build-1 -Progress 15 -Detail "正在安装依赖"
-    .\scripts\taskhub.ps1 update build-1 -Progress 80 -Detail "正在压缩资源"
-    .\scripts\taskhub.ps1 done build-1 -Detail "构建完成"
-    .\scripts\taskhub.ps1 fail build-1 -Detail "构建出错"
+    .\scripts\taskhub.ps1 start web-app "Build frontend bundle" -Id build-1 -Progress 15 -Detail "Installing dependencies"
+    .\scripts\taskhub.ps1 update build-1 -Progress 80 -Detail "Minifying assets"
+    .\scripts\taskhub.ps1 done build-1 -Detail "Build complete"
+    .\scripts\taskhub.ps1 fail build-1 -Detail "Build failed"
     .\scripts\taskhub.ps1 list -State active
 #>
 [CmdletBinding()]

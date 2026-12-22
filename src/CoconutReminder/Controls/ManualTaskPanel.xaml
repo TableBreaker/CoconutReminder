@@ -33,19 +33,19 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="添加任务" FontSize="15" FontWeight="SemiBold"
+                <TextBlock Text="{DynamicResource Str_Manual_Title}" FontSize="15" FontWeight="SemiBold"
                            Foreground="#3B312B" Margin="0,0,0,14" />
                 <ScrollViewer x:Name="FormScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Text="任务名称" Style="{StaticResource FieldLabel}" />
+                        <TextBlock Text="{DynamicResource Str_Manual_TaskName}" Style="{StaticResource FieldLabel}" />
                         <TextBox x:Name="AddNameBox" Style="{StaticResource WarmTextBoxStyle}"
                                  KeyDown="AddNameBox_KeyDown" Margin="0,0,0,12"
-                                 AutomationProperties.Name="任务名称" />
-                        <TextBlock Text="项目（可选）" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="AddRepoCombo" IsEditable="True" AutomationProperties.Name="项目"
-                                  ToolTip="可输入项目名或本地路径，留空归到 other" />
-                        <Expander x:Name="MoreOptions" Header="更多选项" FontSize="12" Foreground="#6E5945">
+                                 AutomationProperties.Name="{DynamicResource Str_Manual_TaskName}" />
+                        <TextBlock Text="{DynamicResource Str_Manual_ProjectOptional}" Style="{StaticResource FieldLabel}" />
+                        <ComboBox x:Name="AddRepoCombo" IsEditable="True" AutomationProperties.Name="{DynamicResource Str_Manual_ProjectName}"
+                                  ToolTip="{DynamicResource Str_Manual_ProjectTooltip}" />
+                        <Expander x:Name="MoreOptions" Header="{DynamicResource Str_Manual_MoreOptions}" FontSize="12" Foreground="#6E5945">
                             <StackPanel Margin="0,10,0,0">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -54,26 +54,26 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <TextBlock Text="初始状态" Style="{StaticResource FieldLabel}" />
-                                        <ComboBox x:Name="AddStatusCombo" SelectedIndex="0" AutomationProperties.Name="初始状态">
-                                            <ComboBoxItem Content="进行中" Tag="running" />
-                                            <ComboBoxItem Content="排队中" Tag="queued" />
-                                            <ComboBoxItem Content="等待 / 阻塞" Tag="blocked" />
+                                        <TextBlock Text="{DynamicResource Str_Manual_InitialStatus}" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="AddStatusCombo" SelectedIndex="0" AutomationProperties.Name="{DynamicResource Str_Manual_InitialStatus}">
+                                            <ComboBoxItem Content="{DynamicResource Str_Status_Running}" Tag="running" />
+                                            <ComboBoxItem Content="{DynamicResource Str_Status_Queued}" Tag="queued" />
+                                            <ComboBoxItem Content="{DynamicResource Str_Manual_StatusBlocked}" Tag="blocked" />
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="标签" Style="{StaticResource FieldLabel}" />
+                                        <TextBlock Text="{DynamicResource Str_Manual_Tag}" Style="{StaticResource FieldLabel}" />
                                         <ComboBox x:Name="AddTagCombo" DisplayMemberPath="Label"
-                                                  SelectedValuePath="Key" AutomationProperties.Name="标签" />
+                                                  SelectedValuePath="Key" AutomationProperties.Name="{DynamicResource Str_Manual_Tag}" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="详情说明" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Text="{DynamicResource Str_Manual_Detail}" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="AddDetailBox" Style="{StaticResource WarmTextBoxStyle}" Height="58"
                                          TextWrapping="Wrap" VerticalContentAlignment="Top" AcceptsReturn="True"
-                                         AutomationProperties.Name="详情说明" Margin="0,0,0,10" />
-                                <TextBlock Text="关联链接" Style="{StaticResource FieldLabel}" />
+                                         AutomationProperties.Name="{DynamicResource Str_Manual_Detail}" Margin="0,0,0,10" />
+                                <TextBlock Text="{DynamicResource Str_Manual_Link}" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="AddUrlBox" Style="{StaticResource WarmTextBoxStyle}"
-                                         AutomationProperties.Name="关联链接" />
+                                         AutomationProperties.Name="{DynamicResource Str_Manual_Link}" />
                                 <TextBlock x:Name="InputError" TextWrapping="Wrap" Margin="0,4,0,0"
                                            FontSize="11" Foreground="#984C3F" Visibility="Collapsed" />
                             </StackPanel>
@@ -81,10 +81,10 @@
                     </StackPanel>
                 </ScrollViewer>
                 <UniformGrid Grid.Row="2" Rows="1" Columns="2" Margin="0,14,0,0">
-                    <Button Style="{StaticResource ActionPillButtonStyle}" Margin="0,0,4,0" Content="取消"
+                    <Button Style="{StaticResource ActionPillButtonStyle}" Margin="0,0,4,0" Content="{DynamicResource Str_Manual_Cancel}"
                             Background="#F0E8DA" BorderBrush="#E3D7C4" Foreground="#6D5F52" Click="Dismiss_Click" />
                     <Button x:Name="ConfirmAddButton" Style="{StaticResource ActionPillButtonStyle}"
-                            Margin="4,0,0,0" Content="添加气泡" Background="#4A3F37" BorderBrush="#4A3F37"
+                            Margin="4,0,0,0" Content="{DynamicResource Str_Manual_AddBubble}" Background="#4A3F37" BorderBrush="#4A3F37"
                             Foreground="#FAF5EC" Click="ConfirmAddTask_Click" />
                 </UniformGrid>
             </Grid>

@@ -13,6 +13,7 @@ public partial class SettingsPanel
     private string? _editingRepoKey;
     private bool _isUpdatingRepoForm;
     private bool _repoDisplayManuallyEdited;
+    private bool _repoRemovedNoticeActive;
 
     private void ResetRepoForm_Click(object sender, RoutedEventArgs e)
     {
@@ -21,16 +22,33 @@ public partial class SettingsPanel
         RepoKeyBox.Focus();
     }
 
+    private void RefreshRepoFormLabels()
+    {
+        if (_editingRepoKey is not null)
+        {
+            RepoFormModeText.Text = L.Get("Str_Settings_RepoEditTitle");
+            RepoFormHintText.Text = L.Get("Str_Settings_KeyImmutableHint");
+            RepoSaveButton.Content = L.Get("Str_Settings_SaveChangesButton");
+        }
+        else
+        {
+            RepoFormModeText.Text = L.Get("Str_Settings_RepoAddTitle");
+            RepoFormHintText.Text = _repoRemovedNoticeActive
+                ? L.Get("Str_Settings_RepoRemovedHint")
+                : L.Get("Str_Settings_SaveHint");
+            RepoSaveButton.Content = L.Get("Str_Settings_AddRepoButton");
+        }
+    }
+
     private void ResetRepoFormToCreateMode()
     {
         _editingRepoKey = null;
         _repoDisplayManuallyEdited = false;
+        _repoRemovedNoticeActive = false;
         _isUpdatingRepoForm = true;
         try
         {
-            RepoFormModeText.Text = "新增项目";
-            RepoFormHintText.Text = "保存后生效";
-            RepoSaveButton.Content = "添加项目";
+            RefreshRepoFormLabels();
             RepoKeyBox.Text = string.Empty;
             RepoKeyBox.IsReadOnly = false;
             RepoKeyBox.Background = FreezeBrush("#F4EDE0");
@@ -52,12 +70,11 @@ public partial class SettingsPanel
     {
         _editingRepoKey = repo.Key;
         _repoDisplayManuallyEdited = true;
+        _repoRemovedNoticeActive = false;
         _isUpdatingRepoForm = true;
         try
         {
-            RepoFormModeText.Text = "编辑项目";
-            RepoFormHintText.Text = "标识不可修改";
-            RepoSaveButton.Content = "保存修改";
+            RefreshRepoFormLabels();
             RepoKeyBox.Text = repo.Key;
             RepoKeyBox.IsReadOnly = true;
             RepoKeyBox.Background = FreezeBrush("#EDE5D7");
@@ -83,11 +100,10 @@ public partial class SettingsPanel
         if (_editingRepoKey is not null && !repos.Any(r => string.Equals(r.Key, _editingRepoKey, StringComparison.OrdinalIgnoreCase)))
         {
             _editingRepoKey = null;
+            _repoRemovedNoticeActive = true;
             RepoKeyBox.IsReadOnly = false;
             RepoKeyBox.Background = FreezeBrush("#F4EDE0");
-            RepoFormModeText.Text = "新增项目";
-            RepoFormHintText.Text = "原项目已移除，可重新添加";
-            RepoSaveButton.Content = "添加项目";
+            RefreshRepoFormLabels();
         }
 
         RepoManagerListControl.Items.Clear();
@@ -118,12 +134,12 @@ public partial class SettingsPanel
             theme.CreateSoftBorderBrush(), theme.CreateTextBrush()));
         if (repo.Pinned)
         {
-            labels.Children.Add(CreateLabelPill("常驻", FreezeBrush("#F0E8DA"),
+            labels.Children.Add(CreateLabelPill(L.Get("Str_Settings_RepoPinnedPill"), FreezeBrush("#F0E8DA"),
                 FreezeBrush("#D8C9B2"), FreezeBrush("#6E5945")));
         }
 
-        string detail = repo.Aliases.Count > 0 ? $"{repo.Key} · {repo.Aliases.Count} 别名" : repo.Key;
-        return BuildManagerRow(labels, detail, isSelected, $"删除项目配置 {repo.Key}",
+        string detail = repo.Aliases.Count > 0 ? L.Format("Str_Settings_RepoAliasCount", repo.Key, repo.Aliases.Count) : repo.Key;
+        return BuildManagerRow(labels, detail, isSelected, L.Format("Str_Settings_DeleteRepoTooltip", repo.Key),
             () => LoadRepoIntoForm(repo), () =>
             {
                 _repoStore.DeleteRepo(repo.Key);
@@ -214,7 +230,7 @@ public partial class SettingsPanel
 
         if (!TagColorHelper.TryNormalizeHex(RepoColorBox.Text, out var normalizedColor, out _))
         {
-            ShowRepoFormError("请输入合法的 #RGB 或 #RRGGBB Hex 颜色（例如 #7E93A6）");
+            ShowRepoFormError(L.Format("Str_Settings_InvalidHexColor", "#7E93A6"));
             RepoColorBox.Focus();
             return;
         }
@@ -282,7 +298,9 @@ public partial class SettingsPanel
         RepoPreviewBadgeText.Foreground = theme.CreateTextBrush();
         RepoPreviewBadge.Background = theme.CreateBadgeBgBrush();
         RepoPreviewBadge.BorderBrush = theme.CreateSoftBorderBrush();
-        RepoPreviewPinnedText.Text = pinned ? "常驻筛选" : "有任务显示";
+        RepoPreviewPinnedText.Text = pinned
+            ? L.Get("Str_Settings_RepoPinnedPreview")
+            : L.Get("Str_Settings_RepoDynamicPreview");
 
         RebuildPresetColorDots(
             RepoPresetColorsPanel,
@@ -296,7 +314,7 @@ public partial class SettingsPanel
 
         if (!validColor && !string.IsNullOrWhiteSpace(RepoColorBox.Text))
         {
-            ShowRepoFormError("颜色格式应为 #RGB 或 #RRGGBB（例如 #7E93A6）");
+            ShowRepoFormError(L.Format("Str_Settings_InvalidColorFormat", "#7E93A6"));
         }
     }
 

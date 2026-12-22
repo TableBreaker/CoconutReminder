@@ -181,8 +181,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         if (empty)
         {
             EmptyTitleText.Text = _selectedRepo == "all"
-                ? "暂无进行中任务"
-                : $"项目 {_repoStore.ResolveTheme(_selectedRepo).DisplayName} 暂无进行中任务";
+                ? L.Get("Str_Board_EmptyAll")
+                : L.Format("Str_Board_EmptyProject", _repoStore.ResolveTheme(_selectedRepo).DisplayName);
         }
     }
 
@@ -413,8 +413,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         }
 
         var metaParts = new List<string>();
-        if (tagStyle is not null) metaParts.Add($"标签：{tagStyle.Label}");
-        if (!string.IsNullOrWhiteSpace(item.Source)) metaParts.Add($"来源：{item.Source}");
+        if (tagStyle is not null) metaParts.Add(L.Format("Str_Hover_MetaTag", tagStyle.Label));
+        if (!string.IsNullOrWhiteSpace(item.Source)) metaParts.Add(L.Format("Str_Hover_MetaSource", item.Source));
         if (item.Pid is > 0) metaParts.Add($"PID {item.Pid}");
         if (item.TtlSeconds is > 0) metaParts.Add($"TTL {item.TtlSeconds}s");
         HoverMetaText.Text = metaParts.Count > 0 ? string.Join(" · ", metaParts) : $"ID: {item.Id}";
@@ -423,8 +423,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         {
             _hoveredSafeUrl = safeUrl;
             HoverOpenUrlButton.Content = tagStyle is not null
-                ? $"↗ 打开 {tagStyle.Label} 链接"
-                : "↗ 打开关联链接";
+                ? L.Format("Str_Hover_OpenTagLink", tagStyle.Label)
+                : L.Get("Str_Hover_OpenLink");
             if (tagStyle is not null)
             {
                 HoverOpenUrlButton.Background = tagStyle.CreateBadgeBackgroundBrush();
@@ -456,7 +456,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         CompleteHovered(BubbleTaskStatus.Done);
 
     private void HoverFailButton_Click(object sender, RoutedEventArgs e) =>
-        CompleteHovered(BubbleTaskStatus.Failed, "手动标记失败");
+        CompleteHovered(BubbleTaskStatus.Failed, L.Get("Str_Hover_ManualFailDetail"));
 
     private void CompleteHovered(BubbleTaskStatus status, string? detail = null)
     {

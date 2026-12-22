@@ -41,7 +41,7 @@ public sealed class BubbleControlTests
         item.Status = BubbleTaskStatus.Blocked;
         bubble.BindTask(item);
         Assert.AreEqual(Visibility.Collapsed, arc.Visibility);
-        Assert.AreEqual("等待/阻塞", ((TextBlock)bubble.FindName("MetaText")).Text);
+        Assert.AreEqual(L.Get("Str_Status_Blocked"), ((TextBlock)bubble.FindName("MetaText")).Text);
     }
 
     [STATestMethod]

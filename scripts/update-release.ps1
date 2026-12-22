@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    从 GitHub Releases 下载并就地更新 CoconutReminder 到固定目录（默认 publish\current），避免版本号路径变化影响开机自启动和快捷方式。
+    Download and update CoconutReminder from GitHub Releases into a fixed directory (default: publish\current) so auto-start paths and shortcuts stay stable across upgrades.
 .EXAMPLE
     .\scripts\update-release.ps1
     .\scripts\update-release.ps1 -CheckOnly
@@ -77,7 +77,7 @@ function Get-LatestReleaseTag {
             return $Matches.tag
         }
 
-        throw "无法从 $uri 解析最新 Release 标签（HTTP $statusCode）。"
+        throw "Failed to resolve latest release tag from $uri (HTTP $statusCode)."
     } finally {
         $client.Dispose()
         $handler.Dispose()
@@ -191,7 +191,7 @@ function Stop-RunningInstances {
     }
 
     foreach ($proc in $procs) {
-        Write-Host "正在停止运行中的实例 (PID $($proc.Id))..."
+        Write-Host "Stopping running instance (PID $($proc.Id))..."
         Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
         try {
             $proc.WaitForExit(5000) | Out-Null
@@ -202,6 +202,36 @@ function Stop-RunningInstances {
 
     Start-Sleep -Milliseconds 400
     return $procs.Count
+}
+
+function Start-DetachedApp {
+    param(
+        [string]$ExePath,
+        [switch]$InTray
+    )
+
+    $workDir = Split-Path -Parent $ExePath
+    $cmdLine = if ($InTray) { "`"$ExePath`" --autostart" } else { "`"$ExePath`"" }
+
+    # Prefer Win32_Process.Create so the launched GUI app is hosted outside the
+    # calling shell/IDE Job Object and survives terminal or host shutdown.
+    try {
+        $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+            CommandLine      = $cmdLine
+            CurrentDirectory = $workDir
+        } -ErrorAction Stop
+        if ($result.ReturnValue -eq 0) {
+            return
+        }
+    } catch {
+        # Fallback to Start-Process below
+    }
+
+    if ($InTray) {
+        Start-Process -FilePath $ExePath -WorkingDirectory $workDir -ArgumentList '--autostart' | Out-Null
+    } else {
+        Start-Process -FilePath $ExePath -WorkingDirectory $workDir | Out-Null
+    }
 }
 
 $repoSlug = Resolve-GitHubRepo -ExplicitRepo $Repo
@@ -222,14 +252,14 @@ if (Test-Path -LiteralPath $InstallDir) {
     $isReparsePoint = [bool]($dirItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
 }
 
-Write-Host "仓库：$repoSlug"
-Write-Host "安装目录：$InstallDir"
-Write-Host "当前版本：$(if ($installedVersion) { "v$installedVersion" } else { '（未安装）' })"
-Write-Host "目标 Release：$targetTag"
+Write-Host "Repository: $repoSlug"
+Write-Host "Install Dir: $InstallDir"
+Write-Host "Installed: $(if ($installedVersion) { "v$installedVersion" } else { '(not installed)' })"
+Write-Host "Target Release: $targetTag"
 
 $isSameVersion = ($installedVersion -and ($installedVersion -ieq $targetVersion) -and (-not $isReparsePoint))
 if ($CheckOnly) {
-    Write-Host "状态：$(if ($isSameVersion) { '已是目标版本' } else { '可更新' })"
+    Write-Host "Status: $(if ($isSameVersion) { 'Up to date' } else { 'Update available' })"
     return
 }
 
@@ -248,23 +278,23 @@ if ($needInstall) {
 
     try {
         if ($Force -or (-not (Test-ReleaseZip -ZipFile $zipPath))) {
-            Write-Host "正在下载 $($asset.Url) ..."
+            Write-Host "Downloading $($asset.Url) ..."
             if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
                 & curl.exe -fL --retry 3 -o $tmpZip $asset.Url
                 if ($LASTEXITCODE -ne 0) {
-                    throw "curl 下载失败（退出码 $LASTEXITCODE）。"
+                    throw "curl download failed (exit code $LASTEXITCODE)."
                 }
             } else {
                 Invoke-WebRequest -Uri $asset.Url -OutFile $tmpZip -TimeoutSec 120 -UseBasicParsing
             }
 
             if (-not (Test-ReleaseZip -ZipFile $tmpZip)) {
-                throw "下载的压缩包无效或未包含 CoconutReminder.exe。"
+                throw 'Downloaded archive is invalid or missing CoconutReminder.exe.'
             }
 
             Move-Item -LiteralPath $tmpZip -Destination $zipPath -Force
         } else {
-            Write-Host "复用本地压缩包：$zipPath"
+            Write-Host "Reusing cached archive: $zipPath"
         }
 
         [System.IO.Directory]::CreateDirectory($tmpExtract) | Out-Null
@@ -278,7 +308,7 @@ if ($needInstall) {
         } else {
             $foundExe = Get-ChildItem -LiteralPath $tmpExtract -Filter 'CoconutReminder.exe' -Recurse -File | Select-Object -First 1
             if (-not $foundExe) {
-                throw "解压后未找到 CoconutReminder.exe。"
+                throw 'CoconutReminder.exe not found after extracting archive.'
             }
             $sourceDir = $foundExe.DirectoryName
         }
@@ -309,13 +339,13 @@ if ($needInstall) {
             Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
         }
 
-        Write-Host "已更新到：$InstallDir"
+        Write-Host "Updated: $InstallDir"
     } finally {
         if (Test-Path -LiteralPath $tmpZip) { Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue }
         if (Test-Path -LiteralPath $tmpExtract) { Remove-Item -LiteralPath $tmpExtract -Recurse -Force -ErrorAction SilentlyContinue }
     }
 } else {
-    Write-Host "已是目标版本 v$installedVersion，跳过更新（如需重装请加 -Force）。"
+    Write-Host "Already at v$installedVersion; skipping download (pass -Force to reinstall)."
     if ($Restart) {
         Stop-RunningInstances | Out-Null
     }
@@ -323,26 +353,22 @@ if ($needInstall) {
 
 $regResult = Sync-AutoStartRegistry -ExePath $installExe
 switch ($regResult.Status) {
-    'Updated'          { Write-Host "已更新开机自启动注册表：$($regResult.Value)" }
-    'Unchanged'        { Write-Host "开机自启动注册表已是固定路径：$($regResult.Value)" }
-    'NotEnabled'       { Write-Host "开机自启动未开启，保持关闭。" }
-    'SkippedUnmanaged' { Write-Warning "检测到非标准 CoconutReminder 自启动项，已跳过修改：$($regResult.Value)" }
+    'Updated'          { Write-Host "Updated auto-start registry entry: $($regResult.Value)" }
+    'Unchanged'        { Write-Host "Auto-start registry entry already points to fixed path: $($regResult.Value)" }
+    'NotEnabled'       { Write-Host 'Auto-start is disabled; leaving unchanged.' }
+    'SkippedUnmanaged' { Write-Warning "Skipped non-standard CoconutReminder Run entry: $($regResult.Value)" }
 }
 
 $stillRunning = @(Get-Process -Name 'CoconutReminder' -ErrorAction SilentlyContinue)
 if (-not $NoStart) {
     if ($stillRunning.Count -eq 0) {
-        if ($StartInTray) {
-            Start-Process -FilePath $installExe -ArgumentList '--autostart' | Out-Null
-        } else {
-            Start-Process -FilePath $installExe | Out-Null
-        }
-        Write-Host "已启动：$installExe$(if ($StartInTray) { ' --autostart' } else { '' })"
+        Start-DetachedApp -ExePath $installExe -InTray:$StartInTray
+        Write-Host "Started: $installExe$(if ($StartInTray) { ' --autostart' } else { '' })"
     } else {
         $runningPath = ($stillRunning | Select-Object -First 1).Path
-        Write-Host "当前实例已在运行中：$runningPath"
+        Write-Host "Instance already running: $runningPath"
     }
 }
 
 $finalVersion = Get-InstalledVersion -ExePath $installExe
-Write-Host "完成：CoconutReminder v$finalVersion ($installExe)"
+Write-Host "Done: CoconutReminder v$finalVersion ($installExe)"

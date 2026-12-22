@@ -1,156 +1,162 @@
+<p align="center">
+  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a>
+</p>
+
 # CoconutReminder
 
-**把 AI Agent 的任务进度放到 Windows 桌面上。** 让 Agent 在开始构建、运行测试或等待确认时更新同一个气泡。多个项目同时运行时，看一眼就知道哪项还在跑、哪项需要你处理。任务结束后，Agent 可以把结果和失败原因写入归档。
+**Put AI Agent task progress right on your Windows desktop.** Let agents update the same floating bubble as they start builds, run tests, or wait for your confirmation. When multiple repositories run in parallel, you can see at a glance what is still running and what needs your attention. Once finished, agents write outcomes and failure reasons into the archive.
 
-**发行包自带 Agent Skill 和命令行脚本，也开放本地 HTTP API。** 能在本机执行命令或发送 HTTP 请求的 Agent 都可以接入。你也可以手动添加任务。
+**Each release ships with an Agent Skill and CLI scripts, plus a local HTTP API.** Any agent that can run local commands or make HTTP requests can connect. You can also add tasks manually.
 
-**开始使用**　解压 Windows x64 发行包，双击 `CoconutReminder.exe`。程序自带 .NET 10 运行时，最小化到托盘后仍能接收更新。
+**Get Started** — Extract the Windows x64 release ZIP and double-click `CoconutReminder.exe`. The self-contained .NET 10 runtime is bundled, and the app keeps receiving updates when minimized to the system tray. Both English and Simplified Chinese are built in (auto-detected from Windows, switchable live in Settings or the tray menu).
 
-| 任务看板 | 添加任务 | 归档记录 |
+| Task Board | Add Task | Archive Drawer |
 | :---: | :---: | :---: |
-| [![看板上的 5 个示例任务，包含进行中、阻塞和排队状态](docs/screenshots/board.png)](docs/screenshots/board.png) | [![添加任务并展开更多选项，填写标签、说明和链接](docs/screenshots/new-task.png)](docs/screenshots/new-task.png) | [![归档抽屉显示任务耗时、结果和失败原因](docs/screenshots/archive.png)](docs/screenshots/archive.png) |
+| [![Board showing 5 sample tasks across running, blocked, and queued states](docs/screenshots/board.png)](docs/screenshots/board.png) | [![Add task dialog expanded to show tags, details, and links](docs/screenshots/new-task.png)](docs/screenshots/new-task.png) | [![Archive drawer showing duration, outcome, and failure reason](docs/screenshots/archive.png)](docs/screenshots/archive.png) |
 
-截图使用虚构的项目和任务。点击任意图片可查看大图。
+Screenshots use sample projects and tasks. Click any image to view full size.
 
-## AI Agent 快速接入
+## Quick Start for AI Agents
 
-| Agent 的能力 | 推荐方式 | 如何开始 |
+| Agent Capability | Recommended Option | How to Begin |
 | --- | --- | --- |
-| 支持本地 Skill | 加载 `coconut-reminder` | 配置一次，之后用自然语言要求同步 |
-| 能执行 Windows 命令 | 调用 `taskhub.cmd` | 用 `-Json` 获取结构化结果，适合脚本和自动化任务 |
-| 能访问看板所在电脑的本地接口 | 直接调用 HTTP API | 用现有 HTTP 客户端发送 JSON，无需安装 Skill 或专用 SDK |
+| Supports local Skills | Load `coconut-reminder` | Configure once, then sync with natural language |
+| Can execute Windows commands | Call `taskhub.cmd` | Pass `-Json` for structured output in scripts and automation |
+| Can reach the local API | Call the HTTP API directly | Send JSON with any HTTP client; no Skill or SDK required |
 
-看板默认只监听 `127.0.0.1:17890`。如果 Agent 在远端运行，需通过本机执行器调用脚本或接口。远端环境的 `127.0.0.1` 指向远端自身。
+By default the board listens on `127.0.0.1:17890` only. If your agent runs remotely, call the script or API via a local runner (`127.0.0.1` on a remote host points to the remote host itself).
 
-### 用 Skill 接入
+### Connect via Skill
 
-- **使用发行包**　将解压目录中的整个 `integrations` 文件夹复制到客户端的技能目录，改名为 `coconut-reminder`。保留 `SKILL.md`、`taskhub.cmd` 和 `taskhub.ps1` 在同一目录。
-- **使用源码**　在客户端的技能目录中新建 `coconut-reminder` 文件夹，将 `integrations/coconut-reminder/SKILL.md`、`scripts/taskhub.cmd` 和 `scripts/taskhub.ps1` 一起复制进去。
+- **From a release package**: Copy the `integrations` folder into your client's skills directory and rename it to `coconut-reminder`. Keep `SKILL.md`, `taskhub.cmd`, and `taskhub.ps1` together in the same folder.
+- **From source**: Create a `coconut-reminder` folder in your client's skills directory and copy `integrations/coconut-reminder/SKILL.md`, `scripts/taskhub.cmd`, and `scripts/taskhub.ps1` into it.
 
-启动看板，让客户端加载 Skill，然后把下面这段话发给 Agent。
+Launch CoconutReminder, load the skill in your client, and send a prompt like:
 
-> 请运行当前项目的测试，用 CoconutReminder 显示进度。开始时创建气泡，每完成一组测试就更新进展。需要我确认时标记为阻塞，结束后按实际结果归档，并写明失败原因。
+> Run this project's test suite and track progress in CoconutReminder. Create a bubble when starting, update progress after each test group, mark it blocked if you need my confirmation, and archive it with the actual outcome and failure reason when done.
 
-#### 通过 `AGENTS.md` 规则强制全局默认开启
+#### Enable Automatically via `AGENTS.md`
 
-看板不会自动扫描 Agent 会话。如果希望所有多步骤任务默认自动同步，而不用每次对话都手动提醒，可以将下面这段规则写入全局指令文件（如全局 `AGENTS.md`、`GEMINI.md`、`CLAUDE.md` 或客户端的全局 Rules 设置）：
+CoconutReminder does not scan agent sessions on its own. To sync multi-step work automatically without reminding the agent each time, add the rule below to your global instructions file (such as global `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, or your client's global Rules):
 
 ```markdown
-## CoconutReminder 默认任务同步
+## CoconutReminder Default Task Sync
 
-在执行多步骤工作、仓库开发/调研、构建/测试或较耗时任务时，默认按 `coconut-reminder` skill 通过本机 API 向 CoconutReminder 桌面看板创建气泡、在关键节点更新进度，并在完成/失败/取消时归档（纯问答或单步小操作除外）。若本机 CoconutReminder 服务未启动或不可用，简短告知本次未同步并继续执行原任务，无需自行启动或安装服务。
+For multi-step work, repository development/investigations, builds/tests, or longer tasks, follow the `coconut-reminder` skill to create a bubble via the local API, update progress at key milestones, and archive on done/failed/cancelled (skip pure Q&A or trivial single-step actions). If the local CoconutReminder service is offline or unreachable, briefly note that syncing was skipped and continue the main task without installing or starting the service.
 ```
 
-若只需要对单个仓库生效，将同一段规则写入该仓库根目录的 `AGENTS.md` 即可。
+To enable it for a single repository only, place the same snippet in that repository's root `AGENTS.md`.
 
-### 用命令行验证接入
+### Verify via CLI
 
-在解压目录打开 PowerShell，逐行运行。使用源码时，将第一行中的 `.\integrations\taskhub.cmd` 改为 `.\scripts\taskhub.cmd`。Agent 在其他项目目录工作时，可直接使用脚本的绝对路径。
+Open PowerShell in the extracted release folder and run each line below. From source, replace `.\integrations\taskhub.cmd` with `.\scripts\taskhub.cmd`. When working from another repository, pass the absolute path to `taskhub.cmd`.
 
 ```powershell
 $cli = (Resolve-Path '.\integrations\taskhub.cmd').Path
 & $cli health -Json
 ```
 
-确认返回的 `ok` 为 `true`，端口与托盘显示的一致。接着试跑一条示例任务，观察同一个气泡从创建、等待确认、恢复运行到归档的变化。
+Verify `ok` is `true` and the port matches the tray menu. Then run a sample task to watch the bubble transition from running to blocked, back to running, and into the archive:
 
 ```powershell
 $id = 'demo-' + [guid]::NewGuid().ToString('N')
-& $cli start web "构建首页资源" -Id $id -Source agent -Json
-& $cli update $id -Progress 72 -Detail "正在打包静态资源" -Json
-& $cli update $id -Status blocked -Detail "等待确认预览效果" -Json
-& $cli update $id -Status running -Progress 90 -Detail "正在生成预览" -Json
-& $cli done $id -Detail "构建完成" -Json
+& $cli start web "Build homepage assets" -Id $id -Source agent -Json
+& $cli update $id -Progress 72 -Detail "Bundling static assets" -Json
+& $cli update $id -Status blocked -Detail "Waiting for preview approval" -Json
+& $cli update $id -Status running -Progress 90 -Detail "Generating preview" -Json
+& $cli done $id -Detail "Build complete" -Json
 ```
 
-任务失败时用 `fail` 代替 `done`，取消时用 `cancel`。还可以用 `-Kind` 和 `-Url` 关联标签与链接，用 `list` 筛选活跃任务。
+Use `fail` instead of `done` on failure, or `cancel` when aborted. Use `-Kind` and `-Url` to attach tags and links, and `list` to query active tasks:
 
 ```powershell
 $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
-& $cli start web "检查合并请求" -Id $reviewId -Kind mr_merge -Url "https://example.com/reviews/42" -Source agent -Json
+& $cli start web "Review merge request" -Id $reviewId -Kind mr_merge -Url "https://example.com/reviews/42" -Source agent -Json
 & $cli list -State active -Kind mr_merge -Json
-& $cli done $reviewId -Detail "评审完成" -Json
+& $cli done $reviewId -Detail "Review complete" -Json
 ```
 
-**每次独立运行建议使用新 ID。** 复用已归档的 ID 并切回活跃状态，会重新计时，清除旧进度、详情、PID 和心跳设置，默认保留标签、链接和位置。同一 ID 只保留一条记录。
+**Use a fresh ID for each independent run.** Reusing an archived ID and returning it to active resets the timer, clears old progress, detail, PID, and TTL settings, and preserves tags, links, and position by default. Each ID stores a single record.
 
-### 直接调用 HTTP API
+### Call the HTTP API Directly
 
-先请求 `GET /api/health`，再用 `POST /api/tasks` 创建气泡。保存响应中的 `id`，后续通过 `PATCH /api/tasks/{id}` 更新进度，通过 `POST /api/tasks/{id}/complete` 提交结果。下方「本地 HTTP API」提供字段说明和 PowerShell、curl、Python 示例。
+Check `GET /api/health`, create a bubble with `POST /api/tasks`, update progress via `PATCH /api/tasks/{id}`, and archive via `POST /api/tasks/{id}/complete`. See [Local HTTP API](#local-http-api) below for field details and PowerShell, curl, and Python examples.
 
-## 日常使用
+## Daily Usage
 
-1. **添加任务。** 点击空白页的「添加任务」或顶栏的「＋」，输入名称后按回车。项目可选，留空归入 `other`。展开「更多选项」可设置初始状态、标签、详情和 HTTP/HTTPS 链接。
-2. **查看进度。** 点击项目名筛选，拖动气泡调整位置。悬停可查看详情、打开关联链接，或标记完成和失败。虚线环表示等待，较小的气泡表示排队。
-3. **回看结果。** 点击底部「已归档」，按任务名、项目、来源或说明搜索。每批加载 20 条，最多保留 500 条。按 Esc 可取消清空确认，再按一次收起抽屉。
+1. **Add tasks.** Click **+ Add Task** on the empty board or **+** in the top bar, type a task name, and press Enter. Project is optional (defaults to `other`). Expand **More Options** to set initial status, tag, details, and an HTTP/HTTPS link.
+2. **Track progress.** Click a project pill to filter and drag bubbles to arrange them. Hover a bubble to view details, open its link, or mark it complete/failed. Dashed rings indicate blocked tasks; smaller bubbles indicate queued tasks.
+3. **Review archive.** Click **Archived** at the bottom to search by name, project, source, or detail. Loads 20 items per batch and keeps up to 500 records. Press Esc to dismiss the clear confirmation, and press Esc again to close the drawer.
 
-> 「清空已归档」会删除全部归档，包括搜索未命中的记录。确认前请核对总数。
+> **Clear All** removes every archived record, including items not matching the current search filter. Check the total count before confirming.
 
-### 窗口与托盘
+### Window, Tray & Language
 
-顶栏从左到右依次为置顶、配置、添加任务、最小化、最大化或还原、退出。拖动标题栏移动窗口，拖动边缘调整大小，双击标题栏切换最大化。
+From left to right, the top bar contains Always on Top, Settings, Add Task, Minimize to Tray, Maximize/Restore, and Exit. Drag the header to move, drag edges to resize, and double-click the header to toggle maximize.
 
-- **最小化（−）** 会收进系统托盘，程序继续接收任务。单击托盘图标可显示或隐藏窗口。
-- **退出（×）** 会关闭程序并停止本地接口。也可以右键托盘图标选择「退出」。
-- **开机自启动** 默认关闭。在托盘右键菜单中开启后，登录 Windows 时仅显示托盘图标。该菜单也能复制 API 地址和打开配置目录。
+- **Minimize (−)** hides the window to the system tray while keeping the local API active. Left-click the tray icon to toggle the window.
+- **Exit (×)** closes the app and stops the local API. You can also right-click the tray icon and choose **Exit**.
+- **Start on Login** is off by default. When enabled from the tray menu, Windows launches the app silently into the tray. The tray menu also provides **Copy API URL**, **Open Config Folder**, and **Language** switching.
+- **Language** defaults to **System** (English or Simplified Chinese based on Windows UI language) and can be switched live without restarting from either the Settings panel or the tray menu.
 
-### 项目与标签
+### Projects & Tags
 
-在「配置管理」中设置项目颜色、目录别名和常驻筛选。添加任务时既可填写短名，也可粘贴本地路径。路径匹配别名时归入对应项目，否则默认取末级目录名。
+Open **Settings** to configure project colors, directory aliases, and pinned filter pills. When adding a task, you can enter either a short name or a local path; matching aliases map to that project, otherwise the leaf directory name is used.
 
-新安装的标签列表为空。可以自行创建「发布」「评审」等标签。需要标记合并请求时，在「标签」页点击「填入 MR 模板」并保存。升级会保留已有标签。
+Fresh installations start with an empty tag list. Create tags such as `release` or `review`, or click **Use MR Preset** on the Tags tab to prefill a Merge Request highlight tag. Upgrades preserve existing tags.
 
-## 升级、备份与排障
+## Upgrading, Backup & Troubleshooting
 
-- **升级**　先从托盘退出旧版，再解压运行新版。同一数据目录只允许一个实例，旧版还在运行时，双击新版只会唤醒旧版。
-- **备份**　右键托盘图标打开配置目录，退出程序后复制整个目录。默认位置为 `%LocalAppData%\CoconutReminder`，可通过 `--data-dir` 或环境变量 `COCONUT_REMINDER_DATA_DIR` 自定义。
-- **移除**　先关闭开机自启动，退出后删除解压目录。默认数据目录会保留。
-- **API 离线**　仍可手动添加任务。右键托盘图标查看错误详情。若端口冲突，退出后在解压目录运行 `.\CoconutReminder.exe --port 17891`，脚本调用时追加 `-Port 17891`。
-- **独立试用**　运行 `.\CoconutReminder.exe --data-dir ".\demo-data" --port 17892`，使用单独的数据目录和端口。自定义目录实例不管理默认实例的开机启动项。
+- **Upgrade (ZIP)**: Exit the previous version from the system tray, extract the new version, and launch it. Only one instance is allowed per data directory; launching a new copy while an old one is running simply activates the old window. If Start on Login is enabled, launching the new release automatically migrates the startup registry path.
+- **Upgrade (from cloned repo)**: Run `.\scripts\update-release.ps1` to download the latest GitHub Release into the fixed `publish\current\` directory, stop the old instance, keep your auto-start path unchanged, and relaunch the app (no .NET SDK or `gh` CLI required).
+- **Backup**: Right-click the tray icon → **Open Config Folder**, exit the app, and copy the directory. Default location is `%LocalAppData%\CoconutReminder` (override with `--data-dir` or `COCONUT_REMINDER_DATA_DIR`).
+- **Uninstall**: Disable Start on Login, exit the app, and delete the extracted folder. The default data directory is preserved.
+- **API Offline**: Manual task entry still works. Right-click the tray icon for error details. On port conflicts, exit and launch `.\CoconutReminder.exe --port 17891`, passing `-Port 17891` to CLI calls.
+- **Isolated Trial**: Run `.\CoconutReminder.exe --data-dir ".\demo-data" --port 17892` to use an isolated data directory and port. Custom data directory instances do not modify the default login startup entry.
 
-| 文件 | 说明 |
+| File | Description |
 | --- | --- |
-| `repos.json` | 本地项目配置列表（`key` / `displayName` / `color` / `aliases` / `pinned`），首次启动以空列表初始化，示例见 [`examples/repos.example.json`](examples/repos.example.json) |
-| `tags.json` | 本地自定义标签配置列表（`key` / `label` / `color` / `highlightRing`），示例见 [`examples/tags.example.json`](examples/tags.example.json) |
-| `tasks.json` | 活跃任务（含归一化坐标 `normX`/`normY`）与归档历史 |
-| `window-state.json` | 窗口物理/DIP 坐标、尺寸、DPI、置顶状态、筛选项目与自启偏好 |
+| `repos.json` | Local project configs (`key` / `displayName` / `color` / `aliases` / `pinned`), initialized empty on first launch; see [`examples/repos.example.json`](examples/repos.example.json) |
+| `tags.json` | Local custom tag configs (`key` / `label` / `color` / `highlightRing`); see [`examples/tags.example.json`](examples/tags.example.json) |
+| `tasks.json` | Active tasks (including normalized `normX`/`normY` positions) and archive history |
+| `window-state.json` | Window physical/DIP bounds, DPI, topmost state, selected project filter, language preference, and auto-start preference |
 
-开启自启动后，程序会在当前用户的注册表项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 中写入 `CoconutReminder`，无需管理员权限。
+Enabling Start on Login writes `CoconutReminder` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` for the current user (no administrator privileges required).
 
-## 本地 HTTP API
+## Local HTTP API
 
-默认监听 `http://127.0.0.1:17890`。端口优先级从高到低依次为 `--port`、`COCONUT_REMINDER_PORT`、`COCONUT_PORT`、`REPO_BUBBLES_PORT`。本机其他进程也可读写任务，请勿在任务中保存密钥。
+Listens on `http://127.0.0.1:17890` by default. Port priority from highest to lowest: `--port`, `COCONUT_REMINDER_PORT`, `COCONUT_PORT`, `REPO_BUBBLES_PORT`. Other local processes can read and write tasks, so never store secrets in task fields.
 
-| 方法与路径 | 说明 |
+| Method & Path | Description |
 | --- | --- |
-| `GET /api/health` | 健康检查，返回 `{ ok, port, activeCount, archivedCount, version }` |
-| `GET /api/tasks?state=active\|archived\|all&repo=...&kind=...` | 查询任务列表（`repo` 支持短名、别名或本地路径） |
-| `GET /api/tasks/{id}` | 查询单条任务详情 |
-| `POST /api/tasks` | 注册新任务或按 `id` 幂等更新 |
-| `PATCH /api/tasks/{id}` | 局部更新任务字段。将 `status` 设为终态时自动归档 |
-| `POST /api/tasks/{id}/complete` | 完成并归档（`status`: `done` / `failed` / `cancelled`） |
-| `DELETE /api/tasks/{id}` | 删除任务 |
-| `POST /api/archive/clear` | 直接清空全部已归档记录，调用方自行确认 |
-| `GET /api/repos` | 获取全部已配置项目 `{ repos: [...] }` |
-| `POST /api/repos` | 新增或按 `key` 更新单条项目配置（校验合法 `key` 与 `#RGB`/`#RRGGBB` 颜色） |
-| `PUT /api/repos` | 整体替换项目配置列表 `{ repos: [...] }` |
-| `DELETE /api/repos/{key}` | 删除指定 `key` 的项目配置 |
-| `GET /api/tags` | 获取全部自定义标签 `{ tags: [...] }` |
-| `POST /api/tags` | 新增或按 `key` 更新单条标签（`key` / `label` / `color` / `highlightRing`） |
-| `PUT /api/tags` | 整体替换标签配置列表 `{ tags: [...] }` |
-| `DELETE /api/tags/{key}` | 删除指定 `key` 的自定义标签 |
+| `GET /api/health` | Health check returning `{ ok, port, activeCount, archivedCount, version }` |
+| `GET /api/tasks?state=active\|archived\|all&repo=...&kind=...` | List tasks (`repo` accepts short key, alias, or local path) |
+| `GET /api/tasks/{id}` | Get a single task |
+| `POST /api/tasks` | Create a new task or upsert idempotently by `id` |
+| `PATCH /api/tasks/{id}` | Partially update task fields; setting a terminal `status` archives automatically |
+| `POST /api/tasks/{id}/complete` | Complete and archive (`status`: `done` / `failed` / `cancelled`) |
+| `DELETE /api/tasks/{id}` | Delete a task |
+| `POST /api/archive/clear` | Clear all archived records immediately (caller confirms first) |
+| `GET /api/repos` | List all configured projects `{ repos: [...] }` |
+| `POST /api/repos` | Create or update a project by `key` (validates `key` and `#RGB`/`#RRGGBB` color) |
+| `PUT /api/repos` | Replace the entire project list `{ repos: [...] }` |
+| `DELETE /api/repos/{key}` | Delete a project configuration by `key` |
+| `GET /api/tags` | List all custom tags `{ tags: [...] }` |
+| `POST /api/tags` | Create or update a tag (`key` / `label` / `color` / `highlightRing`) |
+| `PUT /api/tags` | Replace the entire tag list `{ tags: [...] }` |
+| `DELETE /api/tags/{key}` | Delete a custom tag by `key` |
 
-### 创建任务的字段
+### Task Creation Fields
 
-`POST /api/tasks` 只要求填写 `name`。以下字段均可选。
+Only `name` is required for `POST /api/tasks`. All other fields are optional:
 
-| 字段 | 用途 |
+| Fields | Purpose |
 | --- | --- |
-| `id`、`repo` | 任务 ID 和项目名或路径。省略 ID 时自动生成，项目默认为 `other` |
-| `status`、`progress` | 状态可选 `running`、`queued`、`blocked`，默认为 `running`。进度为 0 到 100 |
-| `kind`、`url` | 标签标识，默认为 `general`。关联链接支持 HTTP 和 HTTPS |
-| `detail`、`source` | 详情和任务来源 |
-| `pid`、`ttlSeconds` | 监控进程和心跳超时秒数。仅在有持续心跳时设置超时 |
+| `id`, `repo` | Task ID and project key or path. ID is auto-generated if omitted; project defaults to `other` |
+| `status`, `progress` | Status: `running`, `queued`, or `blocked` (default `running`). Progress: `0` to `100` |
+| `kind`, `url` | Tag key (default `general`) and associated HTTP/HTTPS URL |
+| `detail`, `source` | Detail text and task source |
+| `pid`, `ttlSeconds` | Monitored process ID and heartbeat timeout in seconds (set TTL only when sending heartbeats) |
 
 ### PowerShell
 
@@ -158,9 +164,9 @@ $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
 $body = @{
     id       = "web-build"
     repo     = "D:\workspace\web-app"
-    name     = "打包前端发布产物"
+    name     = "Bundle frontend release"
     progress = 45
-    detail   = "Vite bundle 压缩中"
+    detail   = "Minifying Vite bundle"
     source   = "build-script"
 } | ConvertTo-Json -Compress
 
@@ -174,19 +180,19 @@ Invoke-RestMethod -Uri "http://127.0.0.1:17890/api/tasks" -Method Post `
 ```bash
 curl -s http://127.0.0.1:17890/api/health
 
-# 动态配置一个常驻项目
+# Configure a pinned project dynamically
 curl -s -X POST http://127.0.0.1:17890/api/repos \
   -H "Content-Type: application/json" \
   -d '{"key":"api-server","displayName":"API Server","color":"#849B85","aliases":["D:\\workspace\\api-server"],"pinned":true}'
 
-# 推送任务（支持直接传子路径，自动归类到 api-server）
+# Push a task (subpaths automatically resolve to api-server)
 curl -s -X POST http://127.0.0.1:17890/api/tasks \
   -H "Content-Type: application/json" \
-  -d '{"id":"api-mig","repo":"D:\\workspace\\api-server\\src","name":"执行数据库迁移","progress":60}'
+  -d '{"id":"api-mig","repo":"D:\\workspace\\api-server\\src","name":"Run database migration","progress":60}'
 
 curl -s -X POST http://127.0.0.1:17890/api/tasks/api-mig/complete \
   -H "Content-Type: application/json" \
-  -d '{"status":"done","detail":"耗时 1m 24s"}'
+  -d '{"status":"done","detail":"Completed in 1m 24s"}'
 ```
 
 ### Python
@@ -204,13 +210,13 @@ def post(path, data):
     with urllib.request.urlopen(req) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
-post("/api/tasks", {"id": "docs-1", "repo": "docs", "name": "生成 API 参考文档", "progress": 50})
-post("/api/tasks/docs-1/complete", {"status": "done", "detail": "0 个断链"})
+post("/api/tasks", {"id": "docs-1", "repo": "docs", "name": "Generate API reference", "progress": 50})
+post("/api/tasks/docs-1/complete", {"status": "done", "detail": "0 broken links"})
 ```
 
-## 开发与发布
+## Development & Publishing
 
-在 Windows 上安装支持 .NET 10 的 SDK，在源码仓库根目录打开 PowerShell。
+Install the .NET 10 SDK on Windows and run from the repository root in PowerShell:
 
 ```powershell
 dotnet build CoconutReminder.sln -c Release
@@ -218,20 +224,21 @@ dotnet test CoconutReminder.sln -c Release
 .\scripts\publish.ps1
 ```
 
-发布目录为 `publish/CoconutReminder-v<版本>-win-x64/`，旁边是同名 ZIP。README、截图、配置示例和接入工具随 EXE 一起分发。
+Output is written to `publish/CoconutReminder-v<version>-win-x64/` alongside a matching ZIP archive containing the EXE, READMEs, screenshots, examples, and Agent integration tools.
 
-只更新配套资料时，运行 `.\scripts\publish.ps1 -PackageOnly`，复用同版本 EXE，当前程序可以继续运行。完整发布前建议从托盘正常退出。显式传入 `-StopRunning` 会强制停止目标路径对应的实例，可能丢失尚未写入的进度。
+To refresh bundled docs/scripts without rebuilding the EXE, run `.\scripts\publish.ps1 -PackageOnly` while the app keeps running. Before a full publish, exit the target instance from the tray (or pass `-StopRunning` to force-stop the matching executable).
 
-### 代码结构
+### Architecture
 
-| 模块 | 职责 |
+| Module | Responsibility |
 | --- | --- |
-| `App` | 单实例、托盘、自启、本地 API、启动恢复与退出。登录启动时延迟创建窗口 |
-| `MainWindow`、`ProjectFilters` | 窗口尺寸和 DPI、项目筛选、弹层切换、订阅 Store 事件并调度到界面线程 |
-| `BubbleBoard`、`BubblePhysicsEngine`、`FramePacer` | 气泡、悬停卡、拖动与碰撞。依照 WPF 渲染时钟按约 60 帧更新，隐藏、最小化和空画布时停用 |
-| `ArchiveDrawer` | 归档快照、延迟搜索、分批显示和全量删除确认 |
-| `ManualTaskPanel`、`SettingsPanel` | 任务输入、标签和项目草稿、调色预览。空标签库可选填 MR 模板 |
-| `TaskStore`、`TagStore`、`RepoStore` | 任务状态、标签和项目配置的唯一数据源 |
-| `PersistenceService`、`LegacyMigrationService` | 原子写盘和旧版数据迁移 |
+| `App` | Single-instance guard, system tray, auto-start, local API, startup recovery, and graceful exit; defers window creation on tray-only login |
+| `MainWindow`, `ProjectFilters` | Window bounds and DPI, project filters, overlay toggles, store subscriptions, and UI thread marshaling |
+| `BubbleBoard`, `BubblePhysicsEngine`, `FramePacer` | Bubbles, hover card, dragging, and collision physics paced to WPF rendering (~60 fps), paused when hidden, minimized, or empty |
+| `ArchiveDrawer` | Archive snapshots, debounced search, paged rendering, and clear-all confirmation |
+| `ManualTaskPanel`, `SettingsPanel` | Task input, tag/project forms, live color preview, MR preset, and live language switcher |
+| `LocalizationService` | Embedded English / Simplified Chinese dictionary with system detection and runtime resource updates |
+| `TaskStore`, `TagStore`, `RepoStore` | Single source of truth for tasks, tags, and project configurations |
+| `PersistenceService`, `LegacyMigrationService` | Atomic disk persistence and legacy data migration |
 
-进度与心跳立即更新内存，桌面应用合并约 300 毫秒内的写盘请求。新增、状态变化、删除和正常退出会刷新待保存数据。进程被强制终止时，最后一批进度可能还没写盘。PID 和 TTL 每 10 秒巡检一次。
+Progress and heartbeat updates apply in memory immediately, while disk writes coalesce within ~300 ms. Additions, status transitions, deletions, and graceful exits flush pending saves. Process PIDs and TTLs are checked every 10 seconds.

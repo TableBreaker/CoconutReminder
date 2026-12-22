@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using CoconutReminder.Models;
+using CoconutReminder.Services;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfColor = System.Windows.Media.Color;
 using WpfColorConverter = System.Windows.Media.ColorConverter;
@@ -191,7 +192,7 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
                 ring = ParseColor("#7FA17B");
                 text = ParseColor("#486846");
                 icon = "✓";
-                label = "已完成";
+                label = L.Get("Str_Status_DoneVerb");
                 break;
             case BubbleTaskStatus.Failed:
                 fillTop = ParseColor("#F9EEEC");
@@ -201,7 +202,7 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
                 ring = ParseColor("#BC6C5E");
                 text = ParseColor("#8F4437");
                 icon = "✕";
-                label = "失败";
+                label = L.Get("Str_Status_Failed");
                 break;
             default:
                 fillTop = ParseColor("#F3EDE4");
@@ -211,7 +212,7 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
                 ring = ParseColor("#A39586");
                 text = ParseColor("#7A6D60");
                 icon = "⊘";
-                label = "已取消";
+                label = L.Get("Str_Status_Cancelled");
                 break;
         }
 
@@ -326,8 +327,8 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
     {
         string next = TaskData.Status switch
         {
-            BubbleTaskStatus.Blocked => "等待/阻塞",
-            BubbleTaskStatus.Queued => "排队中",
+            BubbleTaskStatus.Blocked => L.Get("Str_Status_Blocked"),
+            BubbleTaskStatus.Queued => L.Get("Str_Status_Queued"),
             _ => TaskData.Progress.HasValue
                 ? $"{TaskData.Progress.Value}% · {TaskItem.FormatDuration(TaskData.GetDuration(nowUtc))}"
                 : TaskItem.FormatDuration(TaskData.GetDuration(nowUtc))

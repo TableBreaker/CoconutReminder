@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    发布 Windows x64 自包含版及包含 README、截图、示例和接入工具的 ZIP。
+    Publish the self-contained Windows x64 build and release ZIP with READMEs, screenshots, examples, and Agent integration scripts.
 .PARAMETER PackageOnly
-    复用已发布的同版本 EXE，仅更新配套文件和 ZIP，不编译或停止程序。
+    Reuse the existing EXE of the same version and refresh bundled docs/scripts and the ZIP without rebuilding or stopping the app.
 .PARAMETER StopRunning
-    重新编译前停止目标目录中的旧实例，不能与 -PackageOnly 同时使用。
+    Stop running instances at the target EXE path before rebuilding. Cannot be combined with -PackageOnly.
 #>
 [CmdletBinding()]
 param(
@@ -14,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($PackageOnly -and $StopRunning) {
-    throw '-PackageOnly 和 -StopRunning 不能同时使用。'
+    throw '-PackageOnly and -StopRunning cannot be used together.'
 }
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -30,11 +30,12 @@ $zipPath = Join-Path $publishDir "$name.zip"
 $files = [ordered]@{
     'CoconutReminder.exe' = $exe
     'README.md' = (Join-Path $root 'README.md')
-    'docs/screenshots/board.png' = (Join-Path $root 'docs/screenshots/board.png')
-    'docs/screenshots/new-task.png' = (Join-Path $root 'docs/screenshots/new-task.png')
-    'docs/screenshots/archive.png' = (Join-Path $root 'docs/screenshots/archive.png')
-    'examples/repos.example.json' = (Join-Path $root 'examples/repos.example.json')
-    'examples/tags.example.json' = (Join-Path $root 'examples/tags.example.json')
+    'README.zh-CN.md' = (Join-Path $root 'README.zh-CN.md')
+    'docs/screenshots/board.png' = (Join-Path $root 'docs\screenshots\board.png')
+    'docs/screenshots/new-task.png' = (Join-Path $root 'docs\screenshots\new-task.png')
+    'docs/screenshots/archive.png' = (Join-Path $root 'docs\screenshots\archive.png')
+    'examples/repos.example.json' = (Join-Path $root 'examples\repos.example.json')
+    'examples/tags.example.json' = (Join-Path $root 'examples\tags.example.json')
     'integrations/taskhub.ps1' = (Join-Path $PSScriptRoot 'taskhub.ps1')
     'integrations/taskhub.cmd' = (Join-Path $PSScriptRoot 'taskhub.cmd')
     'integrations/SKILL.md' = (Join-Path $root 'integrations\coconut-reminder\SKILL.md')
@@ -42,18 +43,18 @@ $files = [ordered]@{
 
 if ($PackageOnly) {
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
-        throw "找不到已发布的程序，请先执行完整发布。$exe"
+        throw "Published executable not found; run a full publish first: $exe"
     }
     $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     $exeVersion = $info.ProductVersion -replace '\+.*$', ''
     if ($info.ProductName -ne 'CoconutReminder' -or $exeVersion -ne $version) {
-        throw "目标 EXE 与 CoconutReminder $version 不匹配，请先执行完整发布。"
+        throw "Target EXE does not match CoconutReminder $version; run a full publish first."
     }
 }
 
 foreach ($source in $files.Values) {
     if ($source -ne $exe -and !(Test-Path -LiteralPath $source -PathType Leaf)) {
-        throw "缺少发布文件 $source"
+        throw "Missing package file: $source"
     }
 }
 
@@ -61,7 +62,7 @@ if (!$PackageOnly) {
     # Only this exact build can lock the destination. Other installations must keep running.
     foreach ($process in (Get-Process -Name CoconutReminder -ErrorAction SilentlyContinue)) {
         if ($process.Path -ne $exe) { continue }
-        if (!$StopRunning) { throw "请先从托盘退出 $exe，再重新发布。" }
+        if (!$StopRunning) { throw "Exit $exe from the system tray before republishing." }
         Stop-Process -InputObject $process -Force
         $process.WaitForExit(5000) | Out-Null
     }

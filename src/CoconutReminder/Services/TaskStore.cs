@@ -626,8 +626,8 @@ public sealed class TaskStore
                     if (!result.IsRunning)
                     {
                         var reason = isStartupRecovery
-                            ? $"系统重启或原进程已退出 (PID {task.Pid.Value})"
-                            : $"外部进程已退出 (PID {task.Pid.Value})";
+                            ? L.Format("Str_Watchdog_RestartExited", task.Pid.Value)
+                            : L.Format("Str_Watchdog_ProcessExited", task.Pid.Value);
                         toFail.Add((task.Clone(), reason));
                         continue;
                     }
@@ -637,8 +637,8 @@ public sealed class TaskStore
                         result.StartTimeUtc.Value > task.CreatedAt.AddSeconds(5))
                     {
                         var reason = isStartupRecovery
-                            ? $"系统重启或原进程已退出 (PID {task.Pid.Value} 已被新进程复用)"
-                            : $"外部进程已退出 (PID {task.Pid.Value} 已被新进程复用)";
+                            ? L.Format("Str_Watchdog_RestartPidReused", task.Pid.Value)
+                            : L.Format("Str_Watchdog_ProcessPidReused", task.Pid.Value);
                         toFail.Add((task.Clone(), reason));
                         continue;
                     }
@@ -649,7 +649,7 @@ public sealed class TaskStore
                     var elapsedSinceHeartbeat = (now - task.LastHeartbeatAt).TotalSeconds;
                     if (elapsedSinceHeartbeat > task.TtlSeconds.Value)
                     {
-                        toFail.Add((task.Clone(), $"心跳超时 (超过 {task.TtlSeconds.Value}s 无更新)"));
+                        toFail.Add((task.Clone(), L.Format("Str_Watchdog_HeartbeatTimeout", task.TtlSeconds.Value)));
                     }
                 }
             }
@@ -779,7 +779,7 @@ public sealed class TaskStore
         item.Url = string.IsNullOrWhiteSpace(item.Url) ? null : item.Url.Trim();
         if (string.IsNullOrWhiteSpace(item.Name))
         {
-            item.Name = "未命名任务";
+            item.Name = L.Get("Str_Task_Unnamed");
         }
 
         if (item.Progress.HasValue)

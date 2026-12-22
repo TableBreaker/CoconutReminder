@@ -41,12 +41,13 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <!-- Row 0: Header + Open Config Dir + Close -->
                     <Grid Grid.Row="0" Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="配置管理"
+                            <TextBlock Text="{DynamicResource Str_Settings_Title}"
                                        FontSize="14"
                                        FontWeight="SemiBold"
                                        Foreground="#3B312B"
@@ -57,7 +58,7 @@
                                     Margin="7,0,0,0"
                                     VerticalAlignment="Center">
                                 <TextBlock x:Name="SettingsCountText"
-                                           Text="0 项"
+                                           Text="0"
                                            FontSize="10"
                                            FontWeight="Medium"
                                            Foreground="#7C6E60" />
@@ -69,14 +70,14 @@
                                     VerticalAlignment="Center">
                             <Button x:Name="OpenConfigDirButton"
                                     Style="{StaticResource ActionPillButtonStyle}"
-                                    Content="打开配置目录"
+                                    Content="{DynamicResource Str_Settings_OpenConfigDir}"
                                     Padding="8,3"
                                     FontSize="10.5"
                                     Background="#F0E8DA"
                                     BorderBrush="#DDD0BC"
                                     Foreground="#5B4D40"
-                                    ToolTip="在文件资源管理器中打开本地数据与配置目录"
-                                    automation:AutomationProperties.Name="打开配置目录"
+                                    ToolTip="{DynamicResource Str_Settings_OpenConfigDirTooltip}"
+                                    automation:AutomationProperties.Name="{DynamicResource Str_Settings_OpenConfigDir}"
                                     Margin="0,0,5,0"
                                     Click="OpenConfigDirButton_Click" />
                             <Button Style="{StaticResource IconButtonStyle}"
@@ -84,7 +85,7 @@
                                     Height="26"
                                     Content="✕"
                                     FontSize="11"
-                                    ToolTip="关闭"
+                                    ToolTip="{DynamicResource Str_Settings_Close}"
                                     Click="CloseSettings_Click" />
                         </StackPanel>
                     </Grid>
@@ -107,19 +108,19 @@
                             <Button x:Name="TagsTabButton"
                                     Grid.Column="0"
                                     Style="{StaticResource ActionPillButtonStyle}"
-                                    Content="标签"
+                                    Content="{DynamicResource Str_Settings_TabTags}"
                                     Padding="0,4.5"
                                     FontSize="11.5"
-                                    automation:AutomationProperties.Name="标签"
+                                    automation:AutomationProperties.Name="{DynamicResource Str_Settings_TabTags}"
                                     Click="TagsTabButton_Click" />
 
                             <Button x:Name="ReposTabButton"
                                     Grid.Column="2"
                                     Style="{StaticResource ActionPillButtonStyle}"
-                                    Content="项目"
+                                    Content="{DynamicResource Str_Settings_TabProjects}"
                                     Padding="0,4.5"
                                     FontSize="11.5"
-                                    automation:AutomationProperties.Name="项目"
+                                    automation:AutomationProperties.Name="{DynamicResource Str_Settings_TabProjects}"
                                     Click="ReposTabButton_Click" />
                         </Grid>
                     </Border>
@@ -134,14 +135,14 @@
                                 <!-- Configured Tag List -->
                                 <StackPanel Margin="0,0,0,8">
                                     <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="标签列表"
+                                        <TextBlock Text="{DynamicResource Str_Settings_TagList}"
                                                    VerticalAlignment="Center"
                                                    FontSize="11"
                                                    Foreground="#87796B" />
                                         <Button x:Name="MrPresetButton"
                                                 Style="{StaticResource ActionPillButtonStyle}"
-                                                Content="填入 MR 模板"
-                                                ToolTip="填入合并请求标签，保存后生效"
+                                                Content="{DynamicResource Str_Settings_MrPreset}"
+                                                ToolTip="{DynamicResource Str_Settings_MrPresetTooltip}"
                                                 HorizontalAlignment="Right"
                                                 Padding="8,3"
                                                 FontSize="10.5"
@@ -161,7 +162,7 @@
                                             <StackPanel>
                                                 <ItemsControl x:Name="TagManagerListControl" />
                                                 <TextBlock x:Name="TagManagerEmptyText"
-                                                           Text="暂无自定义标签，可在下方新增"
+                                                           Text="{DynamicResource Str_Settings_TagEmpty}"
                                                            FontSize="11.5"
                                                            Foreground="#87796B"
                                                            HorizontalAlignment="Center"
@@ -178,13 +179,13 @@
 
                                 <Grid Margin="0,0,0,6">
                                     <TextBlock x:Name="TagFormModeText"
-                                               Text="新增标签"
+                                               Text="{DynamicResource Str_Settings_TagAddTitle}"
                                                FontSize="12"
                                                FontWeight="SemiBold"
                                                Foreground="#3B312B"
                                                VerticalAlignment="Center" />
                                     <TextBlock x:Name="TagFormHintText"
-                                               Text="保存后生效"
+                                               Text="{DynamicResource Str_Settings_SaveHint}"
                                                FontSize="10.5"
                                                Foreground="#87796B"
                                                HorizontalAlignment="Right"
@@ -199,7 +200,7 @@
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="标签名称"
+                                        <TextBlock Text="{DynamicResource Str_Settings_TagLabelField}"
                                                    FontSize="11"
                                                    Foreground="#87796B"
                                                    Margin="0,0,0,3" />
@@ -210,7 +211,7 @@
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="标签标识 (kind)"
+                                        <TextBlock Text="{DynamicResource Str_Settings_TagKeyField}"
                                                    FontSize="11"
                                                    Foreground="#87796B"
                                                    Margin="0,0,0,3" />
@@ -222,7 +223,7 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <TextBlock Text="标签颜色（任意 #RGB / #RRGGBB）"
+                                <TextBlock Text="{DynamicResource Str_Settings_TagColorField}"
                                            FontSize="11"
                                            Foreground="#87796B"
                                            Margin="0,0,0,3" />
@@ -256,7 +257,7 @@
                                     <Button x:Name="TagColorPickerButton"
                                             Grid.Column="2"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="取色器"
+                                            Content="{DynamicResource Str_Settings_ColorPicker}"
                                             Padding="10,4.5"
                                             Background="#F0E8DA"
                                             BorderBrush="#DDD0BC"
@@ -270,7 +271,7 @@
                                            Margin="0,0,0,7" />
 
                                 <CheckBox x:Name="TagHighlightRingCheckBox"
-                                          Content="用双环和光晕突出显示"
+                                          Content="{DynamicResource Str_Settings_HighlightRingCheck}"
                                           FontSize="11.5"
                                           Foreground="#5B4D40"
                                           Margin="0,0,0,7"
@@ -285,7 +286,7 @@
                                         Padding="10,6"
                                         Margin="0,0,0,6">
                                     <Grid>
-                                        <TextBlock Text="预览"
+                                        <TextBlock Text="{DynamicResource Str_Settings_Preview}"
                                                    FontSize="11"
                                                    Foreground="#87796B"
                                                    VerticalAlignment="Center" />
@@ -328,7 +329,7 @@
                                             </Border>
 
                                             <TextBlock x:Name="TagPreviewRingText"
-                                                       Text="双环"
+                                                       Text="{DynamicResource Str_Settings_DoubleRingPill}"
                                                        FontSize="10"
                                                        Foreground="#87796B"
                                                        Margin="7,0,0,0"
@@ -356,7 +357,7 @@
 
                                     <Button Grid.Column="0"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="重置新建"
+                                            Content="{DynamicResource Str_Settings_ResetNew}"
                                             Padding="10,5"
                                             Background="#F0E8DA"
                                             BorderBrush="#E3D7C4"
@@ -365,7 +366,7 @@
 
                                     <Button Grid.Column="2"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="关闭"
+                                            Content="{DynamicResource Str_Settings_Close}"
                                             Padding="12,5"
                                             Background="#F0E8DA"
                                             BorderBrush="#E3D7C4"
@@ -375,7 +376,7 @@
                                     <Button x:Name="TagSaveButton"
                                             Grid.Column="4"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="添加标签"
+                                            Content="{DynamicResource Str_Settings_AddTagButton}"
                                             Background="#4A3F37"
                                             BorderBrush="#4A3F37"
                                             Foreground="#FAF5EC"
@@ -387,7 +388,7 @@
                             <StackPanel x:Name="ReposTabPanel" Visibility="Collapsed">
                                 <!-- Configured Project List -->
                                 <StackPanel Margin="0,0,0,8">
-                                    <TextBlock Text="项目列表"
+                                    <TextBlock Text="{DynamicResource Str_Settings_RepoList}"
                                                FontSize="10.5"
                                                Foreground="#87796B"
                                                Margin="0,0,0,4" />
@@ -402,7 +403,7 @@
                                             <StackPanel>
                                                 <ItemsControl x:Name="RepoManagerListControl" />
                                                 <TextBlock x:Name="RepoManagerEmptyText"
-                                                           Text="新项目会自动配色，无需预先添加"
+                                                           Text="{DynamicResource Str_Settings_RepoEmpty}"
                                                            FontSize="11"
                                                            Foreground="#87796B"
                                                            HorizontalAlignment="Center"
@@ -419,13 +420,13 @@
 
                                 <Grid Margin="0,0,0,6">
                                     <TextBlock x:Name="RepoFormModeText"
-                                               Text="新增项目"
+                                               Text="{DynamicResource Str_Settings_RepoAddTitle}"
                                                FontSize="12"
                                                FontWeight="SemiBold"
                                                Foreground="#3B312B"
                                                VerticalAlignment="Center" />
                                     <TextBlock x:Name="RepoFormHintText"
-                                               Text="保存后生效"
+                                               Text="{DynamicResource Str_Settings_SaveHint}"
                                                FontSize="10.5"
                                                Foreground="#87796B"
                                                HorizontalAlignment="Right"
@@ -440,7 +441,7 @@
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="项目标识"
+                                        <TextBlock Text="{DynamicResource Str_Settings_RepoKeyField}"
                                                    FontSize="11"
                                                    Foreground="#87796B"
                                                    Margin="0,0,0,3" />
@@ -452,7 +453,7 @@
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="显示名称"
+                                        <TextBlock Text="{DynamicResource Str_Settings_RepoDisplayField}"
                                                    FontSize="11"
                                                    Foreground="#87796B"
                                                    Margin="0,0,0,3" />
@@ -463,7 +464,7 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <TextBlock Text="别名 / 路径（逗号或换行分隔，可选）"
+                                <TextBlock Text="{DynamicResource Str_Settings_RepoAliasesField}"
                                            FontSize="11"
                                            Foreground="#87796B"
                                            Margin="0,0,0,3" />
@@ -479,7 +480,7 @@
                                          FontSize="11"
                                          Margin="0,0,0,6" />
 
-                                <TextBlock Text="项目颜色（任意 #RGB / #RRGGBB）"
+                                <TextBlock Text="{DynamicResource Str_Settings_RepoColorField}"
                                            FontSize="11"
                                            Foreground="#87796B"
                                            Margin="0,0,0,3" />
@@ -513,7 +514,7 @@
                                     <Button x:Name="RepoColorPickerButton"
                                             Grid.Column="2"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="取色器"
+                                            Content="{DynamicResource Str_Settings_ColorPicker}"
                                             Padding="10,4.5"
                                             Background="#F0E8DA"
                                             BorderBrush="#DDD0BC"
@@ -527,7 +528,7 @@
                                            Margin="0,0,0,6" />
 
                                 <CheckBox x:Name="RepoPinnedCheckBox"
-                                          Content="没有进行中任务时也显示在顶栏"
+                                          Content="{DynamicResource Str_Settings_RepoPinnedCheck}"
                                           FontSize="11.5"
                                           Foreground="#5B4D40"
                                           Margin="0,0,0,6"
@@ -542,7 +543,7 @@
                                         Padding="10,6"
                                         Margin="0,0,0,5">
                                     <Grid>
-                                        <TextBlock Text="预览"
+                                        <TextBlock Text="{DynamicResource Str_Settings_Preview}"
                                                    FontSize="11"
                                                    Foreground="#87796B"
                                                    VerticalAlignment="Center" />
@@ -577,7 +578,7 @@
                                             </Border>
 
                                             <TextBlock x:Name="RepoPreviewPinnedText"
-                                                       Text="动态"
+                                                       Text="{DynamicResource Str_Settings_RepoDynamicPreview}"
                                                        FontSize="10"
                                                        Foreground="#87796B"
                                                        Margin="7,0,0,0"
@@ -605,7 +606,7 @@
 
                                     <Button Grid.Column="0"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="重置新建"
+                                            Content="{DynamicResource Str_Settings_ResetNew}"
                                             Padding="10,5"
                                             Background="#F0E8DA"
                                             BorderBrush="#E3D7C4"
@@ -614,7 +615,7 @@
 
                                     <Button Grid.Column="2"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="关闭"
+                                            Content="{DynamicResource Str_Settings_Close}"
                                             Padding="12,5"
                                             Background="#F0E8DA"
                                             BorderBrush="#E3D7C4"
@@ -624,7 +625,7 @@
                                     <Button x:Name="RepoSaveButton"
                                             Grid.Column="4"
                                             Style="{StaticResource ActionPillButtonStyle}"
-                                            Content="添加项目"
+                                            Content="{DynamicResource Str_Settings_AddRepoButton}"
                                             Background="#4A3F37"
                                             BorderBrush="#4A3F37"
                                             Foreground="#FAF5EC"
@@ -633,6 +634,48 @@
                             </StackPanel>
                         </Grid>
                     </ScrollViewer>
+
+                    <!-- Row 3: Compact Language Selector -->
+                    <Border Grid.Row="3"
+                            BorderBrush="#EAE0CF"
+                            BorderThickness="0,1,0,0"
+                            Margin="0,8,0,0"
+                            Padding="0,7,0,0">
+                        <Grid>
+                            <TextBlock Text="{DynamicResource Str_Settings_LanguageLabel}"
+                                       FontSize="11"
+                                       Foreground="#87796B"
+                                       VerticalAlignment="Center" />
+                            <Border HorizontalAlignment="Right"
+                                    Background="#EFE7D9"
+                                    BorderBrush="#E3D7C4"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="LangAutoButton"
+                                            Style="{StaticResource ActionPillButtonStyle}"
+                                            Content="{DynamicResource Str_Settings_LangAuto}"
+                                            Padding="8,2.5"
+                                            FontSize="10.5"
+                                            Click="LangAutoButton_Click" />
+                                    <Button x:Name="LangZhButton"
+                                            Style="{StaticResource ActionPillButtonStyle}"
+                                            Content="{DynamicResource Str_Settings_LangZh}"
+                                            Padding="8,2.5"
+                                            FontSize="10.5"
+                                            Margin="2,0"
+                                            Click="LangZhButton_Click" />
+                                    <Button x:Name="LangEnButton"
+                                            Style="{StaticResource ActionPillButtonStyle}"
+                                            Content="{DynamicResource Str_Settings_LangEn}"
+                                            Padding="8,2.5"
+                                            FontSize="10.5"
+                                            Click="LangEnButton_Click" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>

@@ -22,6 +22,8 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     private string _dataDirectory = null!;
     private SettingsTab _activeSettingsTab = SettingsTab.Tags;
 
+    public event Action<string>? LanguageSelected;
+
     public SettingsPanel() => InitializeComponent();
 
     public void Initialize(TagStore tagStore, RepoStore repoStore, string dataDirectory)
@@ -29,6 +31,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         _tagStore = tagStore;
         _repoStore = repoStore;
         _dataDirectory = dataDirectory;
+        UpdateLanguageButtonStyles();
     }
 
     public bool IsOpen => Visibility == Visibility.Visible;
@@ -45,11 +48,37 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         ResetRepoFormToCreateMode();
         RebuildTagManagerList();
         RebuildRepoManagerList();
+        UpdateLanguageButtonStyles();
         SwitchSettingsTab(initialTab ?? _activeSettingsTab);
         Visibility = Visibility.Visible;
     }
 
     public void Close() => Visibility = Visibility.Collapsed;
+
+    public void RefreshLanguage()
+    {
+        UpdateLanguageButtonStyles();
+        if (!IsOpen) return;
+        RefreshTagFormLabels();
+        RefreshRepoFormLabels();
+        RebuildTagManagerList();
+        RebuildRepoManagerList();
+        UpdateTagFormPreview();
+        UpdateRepoFormPreview();
+        UpdateSettingsCountBadge();
+    }
+
+    private void LangAutoButton_Click(object sender, RoutedEventArgs e) => LanguageSelected?.Invoke(AppLanguage.Auto);
+    private void LangZhButton_Click(object sender, RoutedEventArgs e) => LanguageSelected?.Invoke(AppLanguage.ZhCn);
+    private void LangEnButton_Click(object sender, RoutedEventArgs e) => LanguageSelected?.Invoke(AppLanguage.EnUs);
+
+    private void UpdateLanguageButtonStyles()
+    {
+        var pref = L.Preference;
+        ApplyTabButtonStyle(LangAutoButton, isActive: pref == AppLanguage.Auto);
+        ApplyTabButtonStyle(LangZhButton, isActive: pref == AppLanguage.ZhCn);
+        ApplyTabButtonStyle(LangEnButton, isActive: pref == AppLanguage.EnUs);
+    }
 
     public void RefreshTags()
     {
@@ -123,7 +152,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     private void UpdateSettingsCountBadge()
     {
         var list = _activeSettingsTab == SettingsTab.Tags ? TagManagerListControl : RepoManagerListControl;
-        SettingsCountText.Text = $"{list.Items.Count} 项";
+        SettingsCountText.Text = L.Format("Str_Settings_ItemCount", list.Items.Count);
     }
 
     private static Border CreateLabelPill(string label, WpfBrush fill, WpfBrush outline, WpfBrush foreground)

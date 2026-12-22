@@ -121,11 +121,11 @@ public sealed class PersistenceAndRecoveryTests
         Assert.AreEqual(3, archived.Count);
         var deadArchived = archived.Single(t => t.Id == "dead-pid");
         Assert.AreEqual(BubbleTaskStatus.Failed, deadArchived.Status);
-        StringAssert.Contains(deadArchived.Detail!, "系统重启或原进程已退出");
+        StringAssert.Contains(deadArchived.Detail!, L.Format("Str_Watchdog_RestartExited", 2002));
 
         var reusedArchived = archived.Single(t => t.Id == "reused-pid");
         Assert.AreEqual(BubbleTaskStatus.Failed, reusedArchived.Status);
-        StringAssert.Contains(reusedArchived.Detail!, "复用");
+        StringAssert.Contains(reusedArchived.Detail!, L.Format("Str_Watchdog_RestartPidReused", 3003));
 
         var restoredDone = archived.Single(t => t.Id == "already-done");
         Assert.AreEqual(BubbleTaskStatus.Done, restoredDone.Status);

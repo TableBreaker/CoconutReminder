@@ -42,4 +42,7 @@ public sealed class WindowStateData
 
     [JsonPropertyName("autoStartUserDisabled")]
     public bool AutoStartUserDisabled { get; set; }
+
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "auto";
 }

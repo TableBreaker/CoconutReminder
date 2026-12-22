@@ -59,16 +59,16 @@ public static class RepoPalette
     private static readonly WpfColor WarmTrackBase = WpfColor.FromRgb(0xEE, 0xE5, 0xD6);
     private static readonly WpfColor WarmBorderBase = WpfColor.FromRgb(0xF3, 0xEB, 0xDD);
 
-    public static readonly (string Hex, string Name)[] MorandiPresets =
+    public static (string Hex, string Name)[] MorandiPresets =>
     [
-        ("#7E93A6", "雾灰蓝"),
-        ("#849B85", "鼠尾草抹茶"),
-        ("#A48996", "干枯藕粉紫"),
-        ("#C2956B", "焦糖奶茶杏"),
-        ("#B87D6D", "暖陶红"),
-        ("#B8985E", "暖姜黄"),
-        ("#6E9494", "莫兰迪青灰"),
-        ("#A39586", "燕麦暖灰")
+        ("#7E93A6", L.Get("Str_Color_SlateMist")),
+        ("#849B85", L.Get("Str_Color_SageMatcha")),
+        ("#A48996", L.Get("Str_Color_DustyMauve")),
+        ("#C2956B", L.Get("Str_Color_CaramelApricot")),
+        ("#B87D6D", L.Get("Str_Color_WarmTerracotta")),
+        ("#B8985E", L.Get("Str_Color_WarmGinger")),
+        ("#6E9494", L.Get("Str_Color_MorandiTeal")),
+        ("#A39586", L.Get("Str_Color_OatTaupe"))
     ];
 
     // Curated classic warm Morandi themes (preserved verbatim when accent matches)

@@ -60,7 +60,7 @@ public sealed class WatchdogAndTtlTests
         var archived = store.GetById("ttl-task");
         Assert.IsNotNull(archived);
         Assert.AreEqual(BubbleTaskStatus.Failed, archived.Status);
-        StringAssert.Contains(archived.Detail!, "心跳超时");
+        StringAssert.Contains(archived.Detail!, L.Format("Str_Watchdog_HeartbeatTimeout", 30));
     }
 
     [TestMethod]
@@ -94,7 +94,7 @@ public sealed class WatchdogAndTtlTests
         var failed = store.GetById("pid-task");
         Assert.IsNotNull(failed);
         Assert.AreEqual(BubbleTaskStatus.Failed, failed.Status);
-        StringAssert.Contains(failed.Detail!, "外部进程已退出");
+        StringAssert.Contains(failed.Detail!, L.Format("Str_Watchdog_ProcessExited", 42424));
         StringAssert.Contains(failed.Detail!, "42424");
     }
 }
