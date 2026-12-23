@@ -97,6 +97,7 @@ $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
 
 顶栏从左到右依次为置顶、配置、添加任务、最小化、最大化或还原、退出。拖动标题栏移动窗口，拖动边缘调整大小，双击标题栏切换最大化。
 
+- **贴边自动隐藏** 默认开启。把窗口拖到屏幕工作区任一边缘附近松手，移开鼠标后窗口会收成一条细线。悬停在细线上即可展开，拖离边缘即可解除吸附。添加任务、配置和查看归档时窗口保持展开。可在托盘右键菜单中关闭此功能。
 - **最小化（−）** 会收进系统托盘，程序继续接收任务。单击托盘图标可显示或隐藏窗口。
 - **退出（×）** 会关闭程序并停止本地接口。也可以右键托盘图标选择「退出」。
 - **开机自启动** 默认关闭。在托盘右键菜单中开启后，登录 Windows 时仅显示托盘图标。该菜单也能复制 API 地址、打开配置目录和切换语言。
@@ -122,7 +123,7 @@ $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
 | `repos.json` | 本地项目配置列表（`key` / `displayName` / `color` / `aliases` / `pinned`），首次启动以空列表初始化，示例见 [`examples/repos.example.json`](examples/repos.example.json) |
 | `tags.json` | 本地自定义标签配置列表（`key` / `label` / `color` / `highlightRing`），示例见 [`examples/tags.example.json`](examples/tags.example.json) |
 | `tasks.json` | 活跃任务（含归一化坐标 `normX`/`normY`）与归档历史 |
-| `window-state.json` | 窗口物理/DIP 坐标、尺寸、DPI、置顶状态、筛选项目、语言设置与自启偏好 |
+| `window-state.json` | 窗口物理/DIP 坐标、尺寸、DPI、置顶和贴边状态、筛选项目、语言设置与自启偏好 |
 
 开启自启动后，程序会在当前用户的注册表项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 中写入 `CoconutReminder`，无需管理员权限。
 

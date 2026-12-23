@@ -238,6 +238,21 @@ public partial class App : WpfApplication
             RefreshTrayState();
         });
 
+        _tray.EdgeAutoHideToggled += enabled => Dispatcher.BeginInvoke(() =>
+        {
+            if (_mainWindow is null)
+            {
+                _windowState.EdgeAutoHide = enabled;
+                if (!enabled) _windowState.EdgeDocked = false;
+                _persistence.SaveWindowState(_windowState);
+            }
+            else
+            {
+                _mainWindow.SetEdgeAutoHide(enabled);
+            }
+            RefreshTrayState();
+        });
+
         _tray.AutoStartToggled += enabled => Dispatcher.BeginInvoke(() =>
         {
             if (_autoStart is null) return;
@@ -334,7 +349,8 @@ public partial class App : WpfApplication
         }
 
         var (activeCount, _) = _store.GetCounts();
-        _tray.UpdateMenuState(_mainWindow?.Topmost ?? _windowState.Topmost, _autoStartEnabled, activeCount);
+        _tray.UpdateMenuState(_mainWindow?.Topmost ?? _windowState.Topmost,
+            _windowState.EdgeAutoHide, _autoStartEnabled, activeCount);
     }
 
     private async Task ShutdownGracefullyAsync()

@@ -201,6 +201,24 @@ public sealed class PersistenceAndRecoveryTests
     }
 
     [TestMethod]
+    public void WindowState_EdgeAutoHideDefaultsOnForNewAndLegacySettings()
+    {
+        var paths = new DataPaths(_tempDir);
+        var persistence = new PersistenceService(paths);
+        Assert.IsTrue(persistence.LoadWindowState().EdgeAutoHide);
+
+        File.WriteAllText(paths.WindowStateFilePath, """{"topmost":false}""");
+        var legacy = persistence.LoadWindowState();
+        Assert.IsFalse(legacy.Topmost);
+        Assert.IsTrue(legacy.EdgeAutoHide);
+        Assert.IsFalse(legacy.EdgeDocked);
+
+        legacy.EdgeDocked = true;
+        persistence.SaveWindowState(legacy);
+        Assert.IsTrue(persistence.LoadWindowState().EdgeDocked);
+    }
+
+    [TestMethod]
     public void WindowState_PersistsAndRestoresAtomically()
     {
         var persistence = new PersistenceService(new DataPaths(_tempDir));
@@ -215,6 +233,7 @@ public sealed class PersistenceAndRecoveryTests
             SavedDpiScaleX = 1.5,
             SavedDpiScaleY = 1.5,
             Topmost = false,
+            EdgeAutoHide = false,
             SelectedRepo = "api-server",
             AutoStartInitialized = true,
             AutoStartUserDisabled = false
@@ -232,6 +251,7 @@ public sealed class PersistenceAndRecoveryTests
         Assert.AreEqual(1.5, loaded.SavedDpiScaleX);
         Assert.AreEqual(1.5, loaded.SavedDpiScaleY);
         Assert.IsFalse(loaded.Topmost);
+        Assert.IsFalse(loaded.EdgeAutoHide);
         Assert.AreEqual("api-server", loaded.SelectedRepo);
         Assert.IsTrue(loaded.AutoStartInitialized);
         Assert.IsFalse(loaded.AutoStartUserDisabled);

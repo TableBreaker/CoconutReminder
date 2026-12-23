@@ -34,6 +34,12 @@ public sealed class WindowStateData
     [JsonPropertyName("topmost")]
     public bool Topmost { get; set; } = true;
 
+    [JsonPropertyName("edgeAutoHide")]
+    public bool EdgeAutoHide { get; set; } = true;
+
+    [JsonPropertyName("edgeDocked")]
+    public bool EdgeDocked { get; set; }
+
     [JsonPropertyName("selectedRepo")]
     public string SelectedRepo { get; set; } = "all";
 

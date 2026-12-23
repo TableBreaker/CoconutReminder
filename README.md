@@ -97,6 +97,7 @@ Check `GET /api/health`, create a bubble with `POST /api/tasks`, update progress
 
 From left to right, the top bar contains Always on Top, Settings, Add Task, Minimize to Tray, Maximize/Restore, and Exit. Drag the header to move, drag edges to resize, and double-click the header to toggle maximize.
 
+- **Auto-hide at screen edges** is on by default. Drag the window near any edge of the work area and release it. Move the pointer away to collapse the window into a thin strip. Hover over the strip to reopen it, or drag the window away from the edge to undock. The window stays open while adding a task, changing settings, or browsing the archive. You can turn off auto-hide in the tray menu.
 - **Minimize (−)** hides the window to the system tray while keeping the local API active. Left-click the tray icon to toggle the window.
 - **Exit (×)** closes the app and stops the local API. You can also right-click the tray icon and choose **Exit**.
 - **Start on Login** is off by default. When enabled from the tray menu, Windows launches the app silently into the tray. The tray menu also provides **Copy API URL**, **Open Config Folder**, and **Language** switching.
@@ -122,7 +123,7 @@ Fresh installations start with an empty tag list. Create tags such as `release` 
 | `repos.json` | Local project configs (`key` / `displayName` / `color` / `aliases` / `pinned`), initialized empty on first launch; see [`examples/repos.example.json`](examples/repos.example.json) |
 | `tags.json` | Local custom tag configs (`key` / `label` / `color` / `highlightRing`); see [`examples/tags.example.json`](examples/tags.example.json) |
 | `tasks.json` | Active tasks (including normalized `normX`/`normY` positions) and archive history |
-| `window-state.json` | Window physical/DIP bounds, DPI, topmost state, selected project filter, language preference, and auto-start preference |
+| `window-state.json` | Window physical/DIP bounds, DPI, topmost and edge docking settings, selected project filter, language preference, and auto-start preference |
 
 Enabling Start on Login writes `CoconutReminder` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` for the current user (no administrator privileges required).
 

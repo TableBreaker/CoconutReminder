@@ -76,17 +76,25 @@ public partial class MainWindow : Window
         _saveStateDebounceTimer.Tick += (_, _) =>
         {
             _saveStateDebounceTimer.Stop();
+            if (_inSizeMove) return;
+            RefreshDockAfterBoundsChange();
             PersistWindowState();
         };
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
         SizeChanged += (_, _) => ScheduleWindowStateSave();
         LocationChanged += (_, _) => ScheduleWindowStateSave();
-        StateChanged += (_, _) => UpdateWindowChrome();
+        StateChanged += (_, _) =>
+        {
+            UpdateWindowChrome();
+            UpdateEdgeTimer();
+        };
+        _edgeTimer.Tick += EdgeTimer_Tick;
         Closing += MainWindow_Closing;
         Closed += (_, _) =>
         {
             _allowRealClose = true;
+            StopEdgeAutoHide();
             _saveStateDebounceTimer.Stop();
             Board.Stop();
             History.Close();
@@ -201,13 +209,17 @@ public partial class MainWindow : Window
         _currentDpiScale = VisualTreeHelper.GetDpi(this);
         RefreshFiltersAndArchive();
         Board.Sync(_selectedRepo);
+        if (_windowState.EdgeDocked) SnapToEdge();
+        UpdateEdgeTimer(explicitOpen: true);
         PersistWindowState();
     }
 
     private void MainWindow_SourceInitialized(object? sender, EventArgs e)
     {
         var hwnd = new WindowInteropHelper(this).Handle;
-        HwndSource.FromHwnd(hwnd)?.AddHook(WindowBoundsHelper.ConstrainMaximizedBounds);
+        var source = HwndSource.FromHwnd(hwnd);
+        source?.AddHook(WindowBoundsHelper.ConstrainMaximizedBounds);
+        source?.AddHook(HandleEdgeDockMessage);
         ShowInTaskbar = false;
         WindowBoundsHelper.ApplyToolWindowStyle(hwnd);
         WindowBoundsHelper.ApplySquareWindowCorners(hwnd);
@@ -225,6 +237,7 @@ public partial class MainWindow : Window
     {
         base.OnDpiChanged(oldDpi, newDpi);
         _currentDpiScale = newDpi;
+        if (_dock.HasValue && !_inSizeMove) OnUi(RefreshDockForDisplays);
         ScheduleWindowStateSave();
     }
 
@@ -394,6 +407,7 @@ public partial class MainWindow : Window
 
     public void RestoreAndActivate()
     {
+        StopEdgeAutoHide();
         ShowInTaskbar = false;
 
         if (!IsVisible)
@@ -419,10 +433,13 @@ public partial class MainWindow : Window
         WindowBoundsHelper.TrySetForeground(hwnd);
         Activate();
         Focus();
+        RefreshDockAfterBoundsChange();
+        UpdateEdgeTimer(explicitOpen: true);
     }
 
     public void HideToTray()
     {
+        StopEdgeAutoHide();
         Board.ClearHoverState();
         History.Close();
         Board.SavePositions();

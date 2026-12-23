@@ -15,6 +15,7 @@ public sealed class TrayIconManager : IDisposable
     private readonly ToolStripMenuItem _toggleWindowItem;
     private readonly ToolStripMenuItem _settingsItem;
     private readonly ToolStripMenuItem _topmostItem;
+    private readonly ToolStripMenuItem _edgeAutoHideItem;
     private readonly ToolStripMenuItem _autoStartItem;
     private readonly ToolStripMenuItem _languageMenuItem;
     private readonly ToolStripMenuItem _langAutoItem;
@@ -36,6 +37,7 @@ public sealed class TrayIconManager : IDisposable
     public event Action? ShowWindowRequested;
     public event Action? OpenSettingsRequested;
     public event Action<bool>? TopmostToggled;
+    public event Action<bool>? EdgeAutoHideToggled;
     public event Action<bool>? AutoStartToggled;
     public event Action<string>? LanguageSelected;
     public event Action? CopyApiUrlRequested;
@@ -59,6 +61,9 @@ public sealed class TrayIconManager : IDisposable
 
         _topmostItem = new ToolStripMenuItem { CheckOnClick = false };
         _topmostItem.Click += (_, _) => TopmostToggled?.Invoke(!_topmostItem.Checked);
+
+        _edgeAutoHideItem = new ToolStripMenuItem { CheckOnClick = false };
+        _edgeAutoHideItem.Click += (_, _) => EdgeAutoHideToggled?.Invoke(!_edgeAutoHideItem.Checked);
 
         _autoStartItem = new ToolStripMenuItem { Enabled = canAutoStart };
         _autoStartItem.Click += (_, _) => AutoStartToggled?.Invoke(!_autoStartItem.Checked);
@@ -86,6 +91,7 @@ public sealed class TrayIconManager : IDisposable
         menu.Items.Add(_toggleWindowItem);
         menu.Items.Add(_settingsItem);
         menu.Items.Add(_topmostItem);
+        menu.Items.Add(_edgeAutoHideItem);
         menu.Items.Add(_autoStartItem);
         menu.Items.Add(_languageMenuItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -152,6 +158,7 @@ public sealed class TrayIconManager : IDisposable
         _toggleWindowItem.Text = L.Get("Str_Tray_ToggleWindow");
         _settingsItem.Text = L.Get("Str_Tray_Settings");
         _topmostItem.Text = L.Get("Str_Tray_Topmost");
+        _edgeAutoHideItem.Text = L.Get("Str_Tray_EdgeAutoHide");
         _autoStartItem.Text = _canAutoStart
             ? L.Get("Str_Tray_AutoStart")
             : L.Get("Str_Tray_AutoStartDefaultOnly");
@@ -177,7 +184,7 @@ public sealed class TrayIconManager : IDisposable
         UpdateTooltip(_lastActiveCount);
     }
 
-    public void UpdateMenuState(bool topmost, bool autoStartEnabled, int activeCount)
+    public void UpdateMenuState(bool topmost, bool edgeAutoHide, bool autoStartEnabled, int activeCount)
     {
         if (_disposed)
         {
@@ -185,6 +192,7 @@ public sealed class TrayIconManager : IDisposable
         }
 
         _topmostItem.Checked = topmost;
+        _edgeAutoHideItem.Checked = edgeAutoHide;
         _autoStartItem.Checked = autoStartEnabled;
         _lastActiveCount = activeCount;
         UpdateTooltip(activeCount);

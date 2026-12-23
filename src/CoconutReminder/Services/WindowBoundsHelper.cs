@@ -513,6 +513,9 @@ public static class WindowBoundsHelper
         }
     }
 
+    internal static void RaiseWithoutActivation(IntPtr hwnd) =>
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+
     public static void TrySetForeground(IntPtr hwnd)
     {
         if (hwnd != IntPtr.Zero)
@@ -586,7 +589,7 @@ public static class WindowBoundsHelper
     private static double NormalizeScale(double scale) =>
         double.IsFinite(scale) && scale is >= 0.5 and <= 6.0 ? scale : 1.0;
 
-    private static double ComputeOverlapArea(ScreenRect a, ScreenRect b)
+    internal static double ComputeOverlapArea(ScreenRect a, ScreenRect b)
     {
         var overlapW = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
         var overlapH = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
