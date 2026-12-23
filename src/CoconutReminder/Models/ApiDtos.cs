@@ -22,6 +22,9 @@ public sealed class CreateOrUpsertTaskRequest
     [JsonPropertyName("status")]
     public string? Status { get; set; }
 
+    [JsonPropertyName("isSuspended")]
+    public bool? IsSuspended { get; set; }
+
     [JsonPropertyName("progress")]
     public int? Progress { get; set; }
 
@@ -54,6 +57,9 @@ public sealed class PatchTaskRequest
 
     [JsonPropertyName("status")]
     public string? Status { get; set; }
+
+    [JsonPropertyName("isSuspended")]
+    public bool? IsSuspended { get; set; }
 
     [JsonPropertyName("progress")]
     public int? Progress { get; set; }

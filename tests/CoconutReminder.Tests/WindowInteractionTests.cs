@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using CoconutReminder.Controls;
@@ -59,6 +60,112 @@ public sealed class WindowInteractionTests
         var bubble = (BubbleControl)canvas.Children[0];
         Assert.IsFalse(bubble.IsArchiving);
         Assert.AreEqual("rerun", bubble.TaskData.Name);
+    }
+
+    [STATestMethod]
+    public void Bow_CancelsForDialogsResizeAndExternalCompletion()
+    {
+        using var f = new Fixture();
+        var board = f.Get<BubbleBoard>("Board");
+        var canvas = f.Get<Canvas>("BubbleCanvas");
+        var root = (FrameworkElement)f.Window.Content;
+        void Layout(double width)
+        {
+            root.Measure(new Size(width, 660));
+            root.Arrange(new Rect(0, 0, width, 660));
+            root.UpdateLayout();
+        }
+        f.Store.UpsertTask(new() { Id = "mr", Name = "Review", IsSuspended = true });
+        f.Drain();
+        Layout(400);
+        var bubble = (BubbleControl)canvas.Children[0];
+        void Aim()
+        {
+            Assert.IsTrue(board.BeginAim(bubble, new Point(120, 120)));
+            canvas.Children.OfType<BowGuide>().Single().Aim(new Point(230, 190));
+        }
+
+        Aim();
+        Layout(450);
+        Assert.IsFalse(board.CancelAim());
+        Assert.AreEqual(1, canvas.Children.Count);
+        Aim();
+        f.Window.OpenSettingsModal();
+        Assert.IsFalse(board.CancelAim());
+        f.Get<SettingsPanel>("SettingsOverlay").Close();
+        Aim();
+        f.Store.CompleteTask("mr", BubbleTaskStatus.Done);
+        f.Drain();
+        Assert.AreEqual(0, canvas.Children.Count);
+        Assert.IsFalse(board.CancelAim());
+    }
+
+    [STATestMethod]
+    public void Hover_SuspendsInPlaceKeepsUpdatesAndResumesLatestStatus()
+    {
+        using var f = new Fixture();
+        f.Store.UpsertTask(new()
+        {
+            Id = "mr", Name = "!1284 背包排序", Kind = "mr_merge", Status = "blocked",
+            Url = "https://example.com/app/-/merge_requests/1284"
+        });
+        f.Drain();
+        var canvas = f.Get<Canvas>("BubbleCanvas");
+        var bubble = (BubbleControl)canvas.Children[0];
+        var toggle = f.Get<Button>("HoverSuspendButton");
+        void Hover() => bubble.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+            { RoutedEvent = Mouse.MouseEnterEvent });
+
+        Hover();
+        Assert.AreEqual(L.Get("Str_Hover_Suspend"), toggle.Content);
+        f.Click("HoverSuspendButton");
+        f.Drain();
+        Assert.IsTrue(bubble.TaskData.IsSuspended);
+        Assert.AreEqual(BubbleTaskStatus.Blocked, bubble.TaskData.Status);
+        Assert.AreEqual(Visibility.Collapsed, f.Get<Grid>("HoverCard").Visibility);
+        Hover();
+        Assert.AreEqual(L.Get("Str_Hover_Resume"), toggle.Content);
+        Assert.AreEqual(Visibility.Visible, f.Get<Button>("HoverOpenUrlButton").Visibility);
+        Assert.AreEqual("!1284 背包排序", f.Get<TextBlock>("HoverTitleText").Text);
+        StringAssert.StartsWith(f.Get<TextBlock>("HoverElapsedText").Text, L.Format("Str_Hover_SuspendedFor", ""));
+
+        f.Store.PatchTask("mr", new() { Status = "running", Progress = 85, Detail = "CI" });
+        f.Drain();
+        Assert.IsTrue(bubble.TaskData.IsSuspended);
+        Assert.AreEqual("CI", f.Get<TextBlock>("HoverDetailText").Text);
+        StringAssert.Contains(f.Get<TextBlock>("HoverStatusText").Text, "85%");
+        f.Click("HoverSuspendButton");
+        f.Drain();
+        Assert.AreSame(bubble, canvas.Children[0]);
+        Assert.IsFalse(bubble.TaskData.IsSuspended);
+        Assert.AreEqual(BubbleTaskStatus.Running, bubble.TaskData.Status);
+        Assert.AreEqual(85, bubble.TaskData.Progress);
+    }
+
+    [STATestMethod]
+    public void ManualTask_StartsSuspendedCanArchiveDirectlyAndResetsForNextTask()
+    {
+        using var f = new Fixture();
+        f.Click("AddTaskButton");
+        var suspended = f.Get<CheckBox>("AddSuspendedCheckBox");
+        f.Get<TextBox>("AddNameBox").Text = "Review";
+        f.Get<ComboBox>("AddStatusCombo").SelectedIndex = 1;
+        suspended.IsChecked = true;
+        f.Click("ConfirmAddButton");
+        f.Drain();
+        var canvas = f.Get<Canvas>("BubbleCanvas");
+        var bubble = (BubbleControl)canvas.Children[0];
+        Assert.AreEqual(BubblePhysicsEngine.SuspendedDiameter, bubble.Diameter);
+        Assert.AreEqual(BubbleTaskStatus.Queued, bubble.TaskData.Status);
+        Assert.IsTrue(bubble.TaskData.IsSuspended);
+        bubble.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+            { RoutedEvent = Mouse.MouseEnterEvent });
+        f.Click("HoverCompleteButton");
+        f.Drain();
+        Assert.AreEqual(0, canvas.Children.Count);
+        Assert.AreEqual(BubbleTaskStatus.Done, f.Store.GetTasks("archived").Single().Status);
+        f.Click("AddTaskButton");
+        Assert.AreEqual(false, suspended.IsChecked);
     }
 
     [STATestMethod]

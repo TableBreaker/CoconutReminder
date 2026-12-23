@@ -34,6 +34,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
     private WpfPoint _dragOffset;
     private bool _hasMovedWhileDragging;
     private double _lastDragMoveSeconds;
+    private BowGuide? _bow;
 
     public event Action? AddRequested;
     public event Action? DragRequested;
@@ -66,6 +67,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     public void Sync(string selectedRepo)
     {
+        if (selectedRepo != _selectedRepo) CancelAim();
         _selectedRepo = selectedRepo;
         var tasks = _store.GetTasks("active", selectedRepo);
         var visible = tasks.Select(t => t.Id).ToHashSet();
@@ -94,6 +96,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
     {
         var body = _physics.Find(args.Task.Id);
         if (body is null || body.IsArchiving) return;
+        if (_bow?.Body == body) CancelAim();
         if (body == _hoveredBody) ClearHoverState();
         if (CanAnimate && body != _draggingBody)
             _physics.BeginArchiveAnimation(body.Id, args.Task.Status);
@@ -124,8 +127,10 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     public void Stop()
     {
+        if (_stopped) return;
         _stopped = true;
         SetHost(null);
+        _physics.Dispose();
     }
 
     private bool MatchesSelectedRepo(string repo) =>
@@ -141,7 +146,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         {
             var previous = existing.Control.TaskData;
             existing.Control.BindTask(task);
-            if (previous.Status != task.Status) _physics.RecalculateTargetDiameters();
+            if (previous.Status != task.Status || previous.IsSuspended != task.IsSuspended)
+                _physics.RecalculateTargetDiameters();
             if (existing == _hoveredBody) ShowHoverCardForBody(existing);
             return false;
         }
@@ -152,6 +158,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         control.MouseEnter += BubbleControl_MouseEnter;
         control.MouseLeave += ScheduleHoverClose;
         control.MouseLeftButtonDown += BubbleControl_MouseLeftButtonDown;
+        control.MouseRightButtonDown += BubbleControl_MouseRightButtonDown;
+        control.MouseRightButtonUp += BubbleControl_MouseRightButtonUp;
         control.MouseMove += BubbleControl_MouseMove;
         control.MouseLeftButtonUp += BubbleControl_MouseLeftButtonUp;
         control.LostMouseCapture += BubbleControl_LostMouseCapture;
@@ -162,6 +170,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     private void RemoveBubble(BubblePhysicsBody body)
     {
+        if (_bow?.Body == body) CancelAim();
         if (body == _hoveredBody) ClearHoverState();
         if (body == _draggingBody) EndDrag();
         BubbleCanvas.Children.Remove(body.Control);
@@ -201,11 +210,21 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     private void SetHost(Window? window)
     {
-        if (_host is not null) _host.StateChanged -= Host_StateChanged;
+        if (_host is not null)
+        {
+            _host.StateChanged -= Host_StateChanged;
+            _host.Deactivated -= Host_Deactivated;
+        }
         _host = window;
-        if (_host is not null) _host.StateChanged += Host_StateChanged;
+        if (_host is not null)
+        {
+            _host.StateChanged += Host_StateChanged;
+            _host.Deactivated += Host_Deactivated;
+        }
         UpdateRendering();
     }
+
+    private void Host_Deactivated(object? sender, EventArgs e) => CancelAim();
 
     private void Host_StateChanged(object? sender, EventArgs e) => UpdateRendering();
 
@@ -229,6 +248,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
         if (!visible)
         {
+            CancelAim();
             ClearHoverState();
             EndDrag();
             // Hidden windows never receive the final animation frame.
@@ -248,7 +268,11 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
             return;
         }
 
-        var nowUtc = DateTimeOffset.UtcNow;
+        AdvanceFrame(dt, DateTimeOffset.UtcNow);
+    }
+
+    internal void AdvanceFrame(double dt, DateTimeOffset nowUtc)
+    {
         var finished = _physics.Step(
             dt,
             BubbleCanvas.ActualWidth,
@@ -257,6 +281,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
             _currentDpiScale.DpiScaleX,
             _currentDpiScale.DpiScaleY);
 
+        _bow?.PositionVisual();
         if (finished.Count > 0)
         {
             for (int i = 0; i < finished.Count; i++)
@@ -266,13 +291,13 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
         if (_hoveredBody is not null && nowUtc.ToUnixTimeSeconds() != _lastHoverElapsedUnixSec)
         {
-            _lastHoverElapsedUnixSec = nowUtc.ToUnixTimeSeconds();
-            HoverElapsedText.Text = TaskItem.FormatDuration(_hoveredBody.Control.TaskData.GetDuration(nowUtc));
+            RefreshHoverElapsed(_hoveredBody.Control.TaskData, nowUtc);
         }
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
+        CancelAim();
         base.OnDpiChanged(oldDpi, newDpi);
         _currentDpiScale = newDpi;
         _physics.ResnapAllPositions(newDpi.DpiScaleX, newDpi.DpiScaleY);
@@ -281,6 +306,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     private void BubbleCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        CancelAim();
         if (e.PreviousSize.Width > 40 && e.PreviousSize.Height > 40 &&
             e.NewSize.Width > 40 && e.NewSize.Height > 40)
         {
@@ -301,7 +327,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
     private void BubbleControl_MouseEnter(object sender, WpfMouseEventArgs e)
     {
         if (sender is BubbleControl { IsArchiving: false } control &&
-            _draggingBody is null && _physics.Find(control.TaskId) is { } body)
+            _bow is null && _draggingBody is null && _physics.Find(control.TaskId) is { } body &&
+            double.Hypot(body.Vx, body.Vy) < 55)
             StartHover(body);
     }
 
@@ -326,6 +353,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         _hoveredSafeUrl = null;
         _hoverCloseTimer.Stop();
         HoverCard.Visibility = Visibility.Collapsed;
+        HoverInfoScroll.ScrollToTop();
     }
 
     private void ScheduleHoverClose(object sender, WpfMouseEventArgs e)
@@ -341,35 +369,37 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
     {
         PopulateHoverCard(body.Control.TaskData);
 
-        HoverCard.Visibility = Visibility.Visible;
-        HoverCard.Measure(new System.Windows.Size(HoverCard.Width, 300));
-        double cardW = HoverCard.Width;
-        double cardH = Math.Max(120, HoverCard.DesiredSize.Height);
+        // Keep the bubble reachable for dragging even in the middle of a small window.
+        // Only the details scroll when space is tight. Actions stay visible.
         double canvasW = BubbleCanvas.ActualWidth;
         double canvasH = BubbleCanvas.ActualHeight;
-
-        double left = Math.Clamp(body.X - cardW / 2.0, 10, Math.Max(10, canvasW - cardW - 10));
         double radius = body.CurrentDiameter * 0.5;
-        double gap = 10;
-
-        double top;
-        if (body.Y + radius + gap + cardH <= canvasH - 6)
-        {
-            top = body.Y + radius + gap;
-        }
-        else if (body.Y - radius - gap - cardH >= 6)
-        {
-            top = body.Y - radius - gap - cardH;
-        }
-        else
-        {
-            top = Math.Clamp(body.Y - cardH / 2.0, 8, Math.Max(8, canvasH - cardH - 8));
-        }
+        const double gap = 10;
+        double below = canvasH - body.Y - radius - gap - 6;
+        double above = body.Y - radius - gap - 6;
+        HoverCard.MaxHeight = Math.Clamp(Math.Max(below, above), 134, 300);
+        HoverCard.Visibility = Visibility.Visible;
+        HoverCard.Measure(new System.Windows.Size(HoverCard.Width, HoverCard.MaxHeight));
+        double cardW = HoverCard.Width;
+        double cardH = HoverCard.DesiredSize.Height;
+        double left = Math.Clamp(body.X - cardW / 2.0, 10, Math.Max(10, canvasW - cardW - 10));
+        double top = below >= cardH || below >= above
+            ? body.Y + radius + gap
+            : body.Y - radius - gap - cardH;
+        top = Math.Clamp(top, 6, Math.Max(6, canvasH - cardH - 6));
 
         double sx = _currentDpiScale.DpiScaleX > 0 ? _currentDpiScale.DpiScaleX : 1.0;
         double sy = _currentDpiScale.DpiScaleY > 0 ? _currentDpiScale.DpiScaleY : 1.0;
         Canvas.SetLeft(HoverCard, Math.Round(left * sx) / sx);
         Canvas.SetTop(HoverCard, Math.Round(top * sy) / sy);
+    }
+
+    private void RefreshHoverElapsed(TaskItem item, DateTimeOffset now)
+    {
+        _lastHoverElapsedUnixSec = now.ToUnixTimeSeconds();
+        HoverElapsedText.Text = item.IsSuspended && item.SuspendedAt is { } since
+            ? L.Format("Str_Hover_SuspendedFor", TaskItem.FormatDuration(now - since))
+            : TaskItem.FormatDuration(item.GetDuration(now));
     }
 
     private void PopulateHoverCard(TaskItem item)
@@ -397,9 +427,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
             ? $"{item.Status.ToDisplayLabel()} {item.Progress.Value}%"
             : item.Status.ToDisplayLabel();
 
-        var now = DateTimeOffset.UtcNow;
-        _lastHoverElapsedUnixSec = now.ToUnixTimeSeconds();
-        HoverElapsedText.Text = TaskItem.FormatDuration(item.GetDuration(now));
+        HoverSuspendButton.Content = L.Get(item.IsSuspended ? "Str_Hover_Resume" : "Str_Hover_Suspend");
+        RefreshHoverElapsed(item, DateTimeOffset.UtcNow);
         HoverTitleText.Text = item.Name;
 
         if (string.IsNullOrWhiteSpace(item.Detail))
@@ -452,6 +481,13 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         OpenSafeUrlInBrowser(_hoveredSafeUrl);
     }
 
+    private void HoverSuspendButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_hoveredBody is not { } body) return;
+        ClearHoverState();
+        _store.PatchTask(body.Id, new PatchTaskRequest { IsSuspended = !body.Control.TaskData.IsSuspended });
+    }
+
     private void HoverCompleteButton_Click(object sender, RoutedEventArgs e) =>
         CompleteHovered(BubbleTaskStatus.Done);
 
@@ -465,9 +501,67 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         _store.CompleteTask(body.Id, status, detail);
     }
 
+    private void BubbleControl_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not BubbleControl control || !BeginAim(control, e.GetPosition(BubbleCanvas))) return;
+        e.Handled = true;
+        if (!control.CaptureMouse()) CancelAim();
+    }
+
+    internal bool BeginAim(BubbleControl control, WpfPoint pointer)
+    {
+        if (_draggingBody is not null || _bow is not null || control.IsArchiving ||
+            _physics.Find(control.TaskId) is not { } body || control != body.Control) return false;
+        ClearHoverState();
+        body.IsAiming = true;
+        WpfPanel.SetZIndex(body.Control, 20);
+        _bow = new BowGuide(body, pointer, _repoStore.ResolveTheme(body.Control.TaskData.Repo),
+            BubbleCanvas.ActualWidth, BubbleCanvas.ActualHeight);
+        WpfPanel.SetZIndex(_bow, 15);
+        BubbleCanvas.Children.Add(_bow);
+        return true;
+    }
+
+    private void BubbleControl_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_bow is not { } bow || sender != bow.Body.Control) return;
+        e.Handled = true;
+        ReleaseAim(e.GetPosition(BubbleCanvas));
+    }
+
+    internal void ReleaseAim(WpfPoint pointer)
+    {
+        if (_bow is not { } bow) return;
+        bow.Aim(pointer);
+        EndAim(launch: bow.Velocity.LengthSquared > 0);
+    }
+
+    internal bool CancelAim() => EndAim(launch: false);
+
+    private bool EndAim(bool launch)
+    {
+        if (_bow is not { } bow) return false;
+        // Clear the gesture before ReleaseMouseCapture raises LostMouseCapture.
+        _bow = null;
+        var body = bow.Body;
+        body.IsAiming = false;
+        BubbleCanvas.Children.Remove(bow);
+        if (launch)
+        {
+            // Start at the visible circle, so Box2D resolves contacts on the way back as well.
+            body.X = bow.DrawnCenter.X;
+            body.Y = bow.DrawnCenter.Y;
+            _physics.Launch(body, bow.Velocity.X, bow.Velocity.Y);
+        }
+        body.Control.SetPosition(body.X, body.Y);
+        WpfPanel.SetZIndex(body.Control, 0);
+        if (body.Control.IsMouseCaptured) body.Control.ReleaseMouseCapture();
+        return true;
+    }
+
     private void BubbleControl_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not BubbleControl ctrl || ctrl.IsArchiving)
+        if (sender is not BubbleControl ctrl || ctrl.IsArchiving || _bow is not null)
         {
             return;
         }
@@ -493,6 +587,15 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     private void BubbleControl_MouseMove(object sender, WpfMouseEventArgs e)
     {
+        if (_bow is { } bow && sender == bow.Body.Control)
+        {
+            if (e.RightButton == MouseButtonState.Pressed)
+                bow.Aim(e.GetPosition(BubbleCanvas));
+            else
+                CancelAim();
+            e.Handled = true;
+            return;
+        }
         if (_draggingBody is null || e.LeftButton != MouseButtonState.Pressed)
         {
             return;
@@ -535,6 +638,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     private void BubbleControl_LostMouseCapture(object sender, WpfMouseEventArgs e)
     {
+        if (sender == _bow?.Body.Control) CancelAim();
         if (sender == _draggingBody?.Control) EndDrag();
     }
 
@@ -543,6 +647,14 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
         if (_draggingBody is not { } body) return;
         _draggingBody = null;
         body.IsDragging = false;
+        // Left drag places a task. Keep its gentle release independent of the shot speed.
+        double speed = double.Hypot(body.Vx, body.Vy);
+        double limit = body.IsSuspended ? 0 : 48;
+        if (speed > limit)
+        {
+            body.Vx *= limit / speed;
+            body.Vy *= limit / speed;
+        }
         WpfPanel.SetZIndex(body.Control, 0);
         if (body.Control.IsMouseCaptured) body.Control.ReleaseMouseCapture();
     }

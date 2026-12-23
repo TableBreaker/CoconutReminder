@@ -210,6 +210,40 @@ public sealed class LocalApiServerTests
     }
 
     [TestMethod]
+    public async Task SuspendedTask_StaysActiveAndCanBeResumedOrCompleted()
+    {
+        const string path = "/api/tasks/mr-42";
+        var response = await _client.PostAsJsonAsync("/api/tasks", new
+        {
+            id = "mr-42", name = "MR !42", kind = "mr", status = "blocked", isSuspended = true
+        });
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.IsTrue(created.GetProperty("isSuspended").GetBoolean());
+        var started = created.GetProperty("suspendedAt").GetDateTimeOffset();
+
+        await _client.PatchAsJsonAsync(path, new { progress = 80, status = "running" });
+        var active = await _client.GetFromJsonAsync<TaskListResponse>("/api/tasks?state=active&kind=mr", JsonOpts);
+        var updated = active!.Tasks.Single();
+        Assert.IsTrue(updated.IsSuspended);
+        Assert.AreEqual(started, updated.SuspendedAt);
+        Assert.AreEqual(80, updated.Progress);
+        Assert.AreEqual(BubbleTaskStatus.Running, updated.Status);
+
+        var resume = await _client.PatchAsJsonAsync(path, new { isSuspended = false });
+        var resumed = await resume.Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
+        Assert.IsFalse(resumed!.IsSuspended);
+        Assert.IsNull(resumed.SuspendedAt);
+        var suspend = await _client.PatchAsJsonAsync(path, new { isSuspended = true });
+        Assert.IsTrue((await suspend.Content.ReadFromJsonAsync<TaskItem>(JsonOpts))!.IsSuspended);
+
+        var complete = await _client.PostAsJsonAsync(path + "/complete", new { status = "done" });
+        var archived = await complete.Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
+        Assert.AreEqual(BubbleTaskStatus.Done, archived!.Status);
+        Assert.IsFalse(archived.IsSuspended);
+        Assert.IsNull(archived.SuspendedAt);
+    }
+
+    [TestMethod]
     public async Task MrMergeKindAndUrl_UpsertPatchAndQueryFilter()
     {
         var mrUrl = "https://example.com/org/web-app/-/merge_requests/42";

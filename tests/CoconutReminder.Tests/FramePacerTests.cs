@@ -7,67 +7,57 @@ namespace CoconutReminder.Tests;
 public sealed class FramePacerTests
 {
     [DataTestMethod]
-    [DataRow(30.0, 1)]
-    [DataRow(59.94, 1)]
-    [DataRow(60.0, 1)]
-    [DataRow(119.88, 2)]
-    [DataRow(120.0, 2)]
-    [DataRow(240.0, 4)]
-    public void SteadyDisplay_UsesEvenCadenceAndActualElapsedTime(double hz, int stride)
+    [DataRow(30.0)]
+    [DataRow(59.951)]
+    [DataRow(60.0)]
+    [DataRow(119.998)]
+    [DataRow(120.0)]
+    [DataRow(144.0)]
+    [DataRow(240.0)]
+    [DataRow(360.0)]
+    public void EveryDistinctDisplayTimestampAdvancesPresentation(double hz)
     {
         var pacer = new FramePacer();
         Assert.IsFalse(pacer.TryAdvance(TimeSpan.Zero, out _));
-        double advanced = 0;
+        double elapsed = 0;
         for (int i = 1; i <= 720; i++)
         {
             var now = TimeSpan.FromSeconds(i / hz);
-            bool step = pacer.TryAdvance(now, out double dt);
-            Assert.AreEqual(i % stride == 0, step);
-            advanced += dt;
-            if (step)
-            {
-                Assert.AreEqual(now.TotalSeconds, advanced, 1e-8);
-            }
+            Assert.IsTrue(pacer.TryAdvance(now, out double dt));
+            elapsed += dt;
+            Assert.AreEqual(now.TotalSeconds, elapsed, 1e-8);
+            Assert.IsFalse(pacer.TryAdvance(now, out _));
         }
     }
 
     [TestMethod]
-    public void DuplicateSmallAndMissingFrames_DoNotDoubleStepOrLoseTime()
+    public void UnevenIntervalsAndDisplayChangesKeepTheirOwnFrameTimes()
+    {
+        var pacer = new FramePacer();
+        int now = 0;
+        pacer.TryAdvance(TimeSpan.Zero, out _);
+        foreach (int interval in new[] { 18, 15, 17, 8, 9, 8, 7, 6, 7, 4, 4, 5, 33, 16, 17 })
+        {
+            now += interval;
+            Assert.IsTrue(pacer.TryAdvance(TimeSpan.FromMilliseconds(now), out double dt));
+            Assert.AreEqual(interval / 1000.0, dt, 1e-9);
+        }
+    }
+
+    [TestMethod]
+    public void DuplicateAndTinyDeltasDoNotConsumeTime()
     {
         var pacer = new FramePacer();
         var start = TimeSpan.FromSeconds(10);
         pacer.TryAdvance(start, out _);
-        Assert.IsFalse(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(8), out _));
-        Assert.IsFalse(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(8), out _));
-        Assert.IsFalse(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(8.1), out _));
-        Assert.IsTrue(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(17), out double dt));
-        Assert.AreEqual(0.017, dt, 1e-8);
-        Assert.IsTrue(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(33), out dt));
-        Assert.AreEqual(0.016, dt, 1e-8);
-    }
-
-    [TestMethod]
-    public void DisplayChange_AdaptsWithoutResetWithMillisecondResolution()
-    {
-        var pacer = new FramePacer();
-        double advanced = 0;
-        int seconds = 0;
-        foreach (int hz in new[] { 60, 144, 120, 30, 90, 165, 240, 60 })
-        {
-            int framesInLastSecond = 0;
-            for (int i = 0; i < 4 * hz; i++)
-            {
-                var now = TimeSpan.FromMilliseconds(seconds * 1000 + i * 1000 / hz);
-                if (pacer.TryAdvance(now, out double dt))
-                {
-                    advanced += dt;
-                    Assert.AreEqual(now.TotalSeconds, advanced, 1e-8);
-                    if (i >= 3 * hz) framesInLastSecond++;
-                }
-            }
-            Assert.AreEqual(Math.Min(hz, 60), framesInLastSecond);
-            seconds += 4;
-        }
+        Assert.IsTrue(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(8), out var dt));
+        Assert.AreEqual(0.008, dt, 1e-9);
+        Assert.IsFalse(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(8), out dt));
+        Assert.AreEqual(0.0, dt);
+        Assert.IsFalse(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(8.1), out dt));
+        Assert.AreEqual(0.0, dt);
+        Assert.IsTrue(pacer.TryAdvance(start + TimeSpan.FromMilliseconds(17), out dt));
+        Assert.AreEqual(0.009, dt, 1e-9);
     }
 
     [TestMethod]
@@ -78,10 +68,11 @@ public sealed class FramePacerTests
         for (int i = 0; i <= frames; i++)
             pacer.TryAdvance(TimeSpan.FromSeconds(i / 59.94), out _);
 
-        int updates = 0;
         for (int i = 1; i <= 144; i++)
-            if (pacer.TryAdvance(TimeSpan.FromSeconds(frames / 59.94 + i / 144d), out _)) updates++;
-        Assert.IsTrue(updates is 60 or 61);
+        {
+            Assert.IsTrue(pacer.TryAdvance(TimeSpan.FromSeconds(frames / 59.94 + i / 144d), out double dt));
+            Assert.AreEqual(1.0 / 144, dt, 1e-6);
+        }
     }
 
     [TestMethod]
@@ -91,13 +82,15 @@ public sealed class FramePacerTests
         pacer.TryAdvance(TimeSpan.Zero, out _);
         Assert.IsTrue(pacer.TryAdvance(TimeSpan.FromSeconds(3), out double dt));
         Assert.AreEqual(BubblePhysicsEngine.MaxStepDtSeconds, dt);
-        Assert.IsFalse(pacer.TryAdvance(TimeSpan.FromMilliseconds(3008), out _));
+        Assert.IsTrue(pacer.TryAdvance(TimeSpan.FromMilliseconds(3008), out dt));
+        Assert.AreEqual(0.008, dt, 1e-9);
 
         pacer.Reset();
         Assert.IsFalse(pacer.TryAdvance(TimeSpan.FromSeconds(50), out _));
         Assert.IsTrue(pacer.TryAdvance(TimeSpan.FromMilliseconds(50017), out dt));
-        Assert.AreEqual(0.017, dt, 1e-8);
+        Assert.AreEqual(0.017, dt, 1e-9);
         Assert.IsFalse(pacer.TryAdvance(TimeSpan.Zero, out _));
-        Assert.IsFalse(pacer.TryAdvance(TimeSpan.FromMilliseconds(8), out _));
+        Assert.IsTrue(pacer.TryAdvance(TimeSpan.FromMilliseconds(8), out dt));
+        Assert.AreEqual(0.008, dt, 1e-9);
     }
 }

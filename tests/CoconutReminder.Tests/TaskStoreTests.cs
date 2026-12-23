@@ -115,6 +115,68 @@ public sealed class TaskStoreTests
     }
 
     [TestMethod]
+    public void Suspension_PersistsImmediatelyAndSurvivesRepeatedUpdatesUntilResume()
+    {
+        var store = CreateStoreWithTask(TimeSpan.FromMinutes(1));
+        store.PatchTask("build", new PatchTaskRequest { Status = "blocked" });
+        var started = _now;
+        var suspended = store.PatchTask("build", new PatchTaskRequest { IsSuspended = true })!;
+        Assert.IsTrue(suspended.IsSuspended);
+        Assert.AreEqual(started, _persistence.LoadTasks().Active.Single().SuspendedAt);
+        Assert.AreEqual(BubbleTaskStatus.Blocked, suspended.Status);
+
+        _now = _now.AddDays(2);
+        var refreshed = store.UpsertTask(new CreateOrUpsertTaskRequest
+        {
+            Id = "build", Repo = "app", Name = "Build", Progress = 50
+        });
+        Assert.IsTrue(refreshed.IsSuspended);
+        Assert.AreEqual(BubbleTaskStatus.Blocked, refreshed.Status);
+        var updated = store.PatchTask("build", new PatchTaskRequest { Status = "queued", Detail = "Retry" })!;
+        Assert.IsTrue(updated.IsSuspended);
+        var repeated = store.PatchTask("build", new PatchTaskRequest { IsSuspended = true })!;
+        Assert.AreEqual(started, repeated.SuspendedAt);
+        Assert.AreEqual((1, 0), store.GetCounts());
+
+        var resumed = store.UpsertTask(new CreateOrUpsertTaskRequest
+        {
+            Id = "build", Repo = "app", Name = "Build", IsSuspended = false
+        });
+        Assert.IsFalse(resumed.IsSuspended);
+        Assert.IsNull(_persistence.LoadTasks().Active.Single().SuspendedAt);
+        Assert.AreEqual(BubbleTaskStatus.Queued, resumed.Status);
+        Assert.AreEqual(suspended.CreatedAt, resumed.CreatedAt);
+        Assert.AreEqual(50, resumed.Progress);
+        Assert.AreEqual("Retry", resumed.Detail);
+    }
+
+    [DataTestMethod]
+    [DataRow("complete")]
+    [DataRow("patch")]
+    [DataRow("upsert")]
+    public void Suspension_TerminalStatusTakesPrecedenceAndRestartIsUnsuspended(string action)
+    {
+        var store = CreateStoreWithTask();
+        store.PatchTask("build", new PatchTaskRequest { IsSuspended = true });
+        var archived = action switch
+        {
+            "complete" => store.CompleteTask("build")!,
+            "patch" => store.PatchTask("build", new PatchTaskRequest { Status = "failed", IsSuspended = true })!,
+            _ => store.UpsertTask(new CreateOrUpsertTaskRequest { Id = "build", Name = "Build", Status = "cancelled" })
+        };
+        Assert.IsTrue(archived.IsTerminal);
+        Assert.IsFalse(archived.IsSuspended);
+        Assert.IsNull(archived.SuspendedAt);
+        var edited = store.PatchTask("build", new PatchTaskRequest { IsSuspended = true })!;
+        Assert.IsFalse(edited.IsSuspended);
+        Assert.AreEqual((0, 1), store.GetCounts());
+
+        var restarted = store.PatchTask("build", new PatchTaskRequest { Status = "running" })!;
+        Assert.IsFalse(restarted.IsSuspended);
+        Assert.IsNull(restarted.SuspendedAt);
+    }
+
+    [TestMethod]
     public void ActiveLookup_ReturnsDetachedActiveTasksOnly()
     {
         var store = CreateStoreWithTask();

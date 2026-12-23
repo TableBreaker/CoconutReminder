@@ -1,3 +1,4 @@
+using Box2D.NET;
 using CoconutReminder.Models;
 
 namespace CoconutReminder.Controls;
@@ -19,6 +20,7 @@ public sealed class BubblePhysicsBody
     public required string Id { get; init; }
     public required IBubbleVisual Visual { get; init; }
     public BubbleControl Control => (BubbleControl)Visual;
+    public bool IsSuspended => Visual.TaskData.IsSuspended;
     public double X { get; set; }
     public double Y { get; set; }
     public double Vx { get; set; }
@@ -29,25 +31,68 @@ public sealed class BubblePhysicsBody
     public double Phase { get; set; }
     public double DriftFreqX { get; set; }
     public double DriftFreqY { get; set; }
+    internal double DriftHeading { get; set; }
     public bool IsHovered { get; set; }
     public bool IsDragging { get; set; }
+    public bool IsAiming { get; set; }
+    internal bool IsLocked => IsHovered || IsDragging || IsAiming;
+    internal B2BodyId BodyId { get; set; }
+    internal B2ShapeId ShapeId { get; set; }
+    // Clip off the inset of a normal ring or queued disc. The compact layout
+    // uses the full width, so the radius never shrinks below the compact radius.
+    internal double ContactRadius => Math.Max(BubblePhysicsEngine.SuspendedDiameter / 2,
+        CurrentDiameter / 2 - (Visual.TaskData.Status == BubbleTaskStatus.Queued ? 4 : 2));
     public bool IsArchiving { get; set; }
     public double ArchiveElapsed { get; set; }
     public double ArchiveDuration { get; set; } = 1.0;
     public double ArchiveStartX { get; set; }
     public double ArchiveStartY { get; set; }
+
+    private const double SettleSeconds = 0.2;
+    private double _anchorX, _anchorY, _stillSeconds;
+
+    internal void PresentPosition(double x, double y, double dt, double dpiX, double dpiY)
+    {
+        // Compare cumulative travel against a fixed point, not individual frame deltas.
+        // A slowly drifting bubble can move less than a hundredth of a pixel per tick.
+        double dx = (x - _anchorX) * dpiX, dy = (y - _anchorY) * dpiY;
+        double tolerance = _stillSeconds >= SettleSeconds ? 0.15 : 0.04;
+        bool snap = IsHovered && !IsDragging && !IsAiming && !IsArchiving;
+        if (IsLocked || IsArchiving || CurrentScale != 1 || CurrentDiameter != TargetDiameter ||
+            dx * dx + dy * dy > tolerance * tolerance)
+        {
+            _stillSeconds = 0;
+            _anchorX = x;
+            _anchorY = y;
+        }
+        else
+        {
+            _stillSeconds = Math.Min(SettleSeconds, _stillSeconds + dt);
+            if (_stillSeconds >= SettleSeconds)
+            {
+                // Hold only the displayed position steady, including across a half-pixel boundary.
+                x = _anchorX;
+                y = _anchorY;
+                snap = true;
+            }
+        }
+        Visual.SetPosition(x, y, dpiX, dpiY, snapToDevicePixels: snap);
+    }
 }
 
-public sealed class BubblePhysicsEngine
+public sealed class BubblePhysicsEngine : IDisposable
 {
     public const double MinStepDtSeconds = 0.0002;
     public const double MaxStepDtSeconds = 0.05;
+    public const double SuspendedDiameter = 64;
 
     private readonly List<BubblePhysicsBody> _bodies = new();
     private readonly List<BubblePhysicsBody> _activeScratch = new();
     private readonly List<BubblePhysicsBody> _finishedScratch = new();
     private readonly Random _rng;
+    private readonly BubblePhysicsWorld _world = new();
     private double _elapsedTime;
+    private bool _disposed;
 
     public BubblePhysicsEngine(int? seed = null)
     {
@@ -55,6 +100,8 @@ public sealed class BubblePhysicsEngine
     }
 
     public IReadOnlyList<BubblePhysicsBody> Bodies => _bodies;
+    internal bool IsShotBoosted => _world.IsShotBoosted;
+    internal double RemainingSeconds => _world.RemainingSeconds;
 
     public BubblePhysicsBody? Find(string taskId) =>
         _bodies.FirstOrDefault(b => b.Id == taskId);
@@ -65,7 +112,13 @@ public sealed class BubblePhysicsEngine
         double canvasWidth,
         double canvasHeight)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var existing = Find(task.Id);
+        if (existing is { IsArchiving: true })
+        {
+            RemoveBody(task.Id);
+            existing = null;
+        }
         if (existing is not null)
         {
             existing.Visual.BindTask(task);
@@ -75,8 +128,7 @@ public sealed class BubblePhysicsEngine
 
         double w = Math.Max(220, canvasWidth);
         double h = Math.Max(260, canvasHeight);
-        double baseDiameter = ComputeBaseDiameter(_bodies.Count(b => !b.IsArchiving) + 1);
-        double diameter = task.Status == BubbleTaskStatus.Queued ? baseDiameter * 0.88 : baseDiameter;
+        double diameter = TargetDiameter(task, RegularCount + (task.IsSuspended ? 0 : 1));
         double margin = diameter / 2.0 + 16;
 
         double x, y;
@@ -96,8 +148,8 @@ public sealed class BubblePhysicsEngine
             Visual = visual,
             X = x,
             Y = y,
-            Vx = (_rng.NextDouble() - 0.5) * 14,
-            Vy = (_rng.NextDouble() - 0.5) * 14,
+            Vx = task.IsSuspended ? 0 : (_rng.NextDouble() - 0.5) * 14,
+            Vy = task.IsSuspended ? 0 : (_rng.NextDouble() - 0.5) * 14,
             TargetDiameter = diameter,
             CurrentDiameter = diameter,
             CurrentScale = 0.85,
@@ -105,12 +157,14 @@ public sealed class BubblePhysicsEngine
             DriftFreqX = 0.35 + _rng.NextDouble() * 0.28,
             DriftFreqY = 0.30 + _rng.NextDouble() * 0.26
         };
+        body.DriftHeading = body.Phase;
 
         visual.BindTask(task);
         visual.SetDiameter(diameter);
         visual.SetPosition(x, y, snapToDevicePixels: false);
         visual.SetScale(body.CurrentScale);
 
+        _world.Add(body);
         _bodies.Add(body);
         RecalculateTargetDiameters();
         return body;
@@ -124,20 +178,32 @@ public sealed class BubblePhysicsEngine
             return false;
         }
 
+        var body = _bodies[idx];
         _bodies.RemoveAt(idx);
+        DetachBody(body);
         RecalculateTargetDiameters();
         return true;
+    }
+
+    private void DetachBody(BubblePhysicsBody body)
+    {
+        BubblePhysicsWorld.Remove(body);
+        // An empty board may unsubscribe before the next physics step. Archive
+        // animations don't participate in collisions or keep the shot rate active.
+        if (_bodies.TrueForAll(b => b.IsArchiving)) _world.ResetTiming();
     }
 
     public bool BeginArchiveAnimation(string taskId, BubbleTaskStatus terminalStatus)
     {
         var body = Find(taskId);
-        if (body is null)
+        if (body is null || body.IsArchiving)
         {
             return false;
         }
 
         body.IsArchiving = true;
+        DetachBody(body);
+        body.IsAiming = false;
         body.IsHovered = false;
         body.IsDragging = false;
         body.ArchiveElapsed = 0;
@@ -147,6 +213,35 @@ public sealed class BubblePhysicsEngine
         body.Visual.EnterArchivingVisual(terminalStatus);
         RecalculateTargetDiameters();
         return true;
+    }
+
+    public void Launch(BubblePhysicsBody body, double velocityX, double velocityY)
+    {
+        if (body is null || body.IsLocked || body.IsArchiving || !_bodies.Contains(body) ||
+            !float.IsFinite((float)velocityX) || !float.IsFinite((float)velocityY)) return;
+        double speed = double.Hypot(velocityX, velocityY);
+        if (speed == 0) return;
+
+        // Coincident centers have no unique contact normal. Start one DIP behind the
+        // target so Box2D can transfer the impulse in the intended direction.
+        foreach (var other in _bodies)
+        {
+            if (other == body || other.IsArchiving || double.Hypot(other.X - body.X, other.Y - body.Y) >= 1) continue;
+            body.X = other.X - velocityX / speed;
+            body.Y = other.Y - velocityY / speed;
+            break;
+        }
+        _world.Launch(body, velocityX, velocityY);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _world.Dispose();
+        _bodies.Clear();
+        _activeScratch.Clear();
+        _finishedScratch.Clear();
     }
 
     public static double ClampDeltaTime(double dtSeconds)
@@ -211,7 +306,7 @@ public sealed class BubblePhysicsEngine
             }
         }
 
-        // 2. Smooth frame-rate-independent diameter & scale interpolation + organic drift for active bubbles
+        // Match the collision shape to the visible diameter. Hover enlargement is decorative.
         _activeScratch.Clear();
         for (int i = 0; i < _bodies.Count; i++)
         {
@@ -239,7 +334,7 @@ public sealed class BubblePhysicsEngine
                 b.Visual.SetDiameter(b.CurrentDiameter);
             }
 
-            double targetScale = b.IsHovered ? 1.05 : 1.0;
+            double targetScale = b.IsHovered && !b.IsAiming ? 1.05 : 1.0;
             if (Math.Abs(targetScale - b.CurrentScale) > 0.0001)
             {
                 b.CurrentScale += (targetScale - b.CurrentScale) * scaleLerp;
@@ -250,144 +345,41 @@ public sealed class BubblePhysicsEngine
                 b.Visual.SetScale(b.CurrentScale);
             }
 
-            if (b.IsHovered || b.IsDragging)
+            if (b.IsDragging)
             {
+                // Keep the mouse's release velocity separate from the locked collision body.
                 b.Vx *= lockVelocityDamp;
                 b.Vy *= lockVelocityDamp;
-                continue;
             }
-
-            // Gentle organic floating acceleration
-            double ax = Math.Sin(_elapsedTime * b.DriftFreqX + b.Phase) * 14.0;
-            double ay = Math.Cos(_elapsedTime * b.DriftFreqY + b.Phase * 1.37) * 12.5;
-
-            // Very mild centering pull so bubbles remain gracefully composed on the vertical board
-            ax += (w * 0.5 - b.X) * 0.055;
-            ay += (h * 0.48 - b.Y) * 0.045;
-
-            b.Vx += ax * dt;
-            b.Vy += ay * dt;
-        }
-
-        // 3. Soft circular repulsion (anti-overlap, frame-rate independent)
-        const double padding = 12.0;
-        double freeSepFactor = 1.0 - Math.Exp(-7.5 * dt);
-        double lockedSepFactor = 1.0 - Math.Exp(-14.0 * dt);
-
-        for (int i = 0; i < _activeScratch.Count; i++)
-        {
-            var a = _activeScratch[i];
-            for (int j = i + 1; j < _activeScratch.Count; j++)
+            else if (b.IsLocked)
             {
-                var b = _activeScratch[j];
-                double dx = b.X - a.X;
-                double dy = b.Y - a.Y;
-                double distSq = dx * dx + dy * dy;
-                double minDist = (a.CurrentDiameter + b.CurrentDiameter) * 0.5 + padding;
-
-                if (distSq < minDist * minDist)
-                {
-                    double dist = Math.Sqrt(distSq);
-                    double nx, ny;
-                    if (dist < 0.001)
-                    {
-                        double angle = (i * 2.17 + j * 1.31) % (Math.PI * 2);
-                        nx = Math.Cos(angle);
-                        ny = Math.Sin(angle);
-                        dist = 0.001;
-                    }
-                    else
-                    {
-                        nx = dx / dist;
-                        ny = dy / dist;
-                    }
-
-                    double overlap = minDist - dist;
-                    double pushForce = overlap * 5.2;
-
-                    bool aLocked = a.IsHovered || a.IsDragging;
-                    bool bLocked = b.IsHovered || b.IsDragging;
-
-                    if (!aLocked && !bLocked)
-                    {
-                        a.Vx -= nx * pushForce * dt;
-                        a.Vy -= ny * pushForce * dt;
-                        b.Vx += nx * pushForce * dt;
-                        b.Vy += ny * pushForce * dt;
-
-                        double posFix = overlap * 0.5 * freeSepFactor;
-                        a.X -= nx * posFix;
-                        a.Y -= ny * posFix;
-                        b.X += nx * posFix;
-                        b.Y += ny * posFix;
-                    }
-                    else if (aLocked && !bLocked)
-                    {
-                        b.Vx += nx * pushForce * 1.6 * dt;
-                        b.Vy += ny * pushForce * 1.6 * dt;
-                        double posFix = overlap * lockedSepFactor;
-                        b.X += nx * posFix;
-                        b.Y += ny * posFix;
-                    }
-                    else if (!aLocked && bLocked)
-                    {
-                        a.Vx -= nx * pushForce * 1.6 * dt;
-                        a.Vy -= ny * pushForce * 1.6 * dt;
-                        double posFix = overlap * lockedSepFactor;
-                        a.X -= nx * posFix;
-                        a.Y -= ny * posFix;
-                    }
-                }
+                b.Vx = b.Vy = 0;
             }
         }
 
-        // 4. Integrate velocities, damp, soft wall bounce, and commit render transforms
-        const double wallMargin = 10.0;
-        double damping = Math.Pow(0.28, dt);
+        _world.Advance(_activeScratch, w, h, dt, _elapsedTime);
+        PresentFrame(w, h, dt, nowUtc, dpiScaleX, dpiScaleY);
+        return _finishedScratch;
+    }
 
-        for (int i = 0; i < _activeScratch.Count; i++)
+    // Presentation runs once for each WPF timestamp, even when the world advanced zero ticks.
+    private void PresentFrame(double w, double h, double dt, DateTimeOffset nowUtc, double dpiScaleX, double dpiScaleY)
+    {
+        double remainder = _world.RemainingSeconds;
+        foreach (var b in _activeScratch)
         {
-            var b = _activeScratch[i];
-            double radius = b.CurrentDiameter * 0.5 + wallMargin;
-            double minX = Math.Min(w * 0.5, radius);
-            double maxX = Math.Max(w * 0.5, w - radius);
-            double minY = Math.Min(h * 0.5, radius);
-            double maxY = Math.Max(h * 0.5, h - radius);
-
-            if (!b.IsHovered && !b.IsDragging)
+            // Smooth the fractional step left between WPF timestamps and fixed physics ticks.
+            // Keep input, collision and saved positions on the actual body.
+            double x = b.X, y = b.Y;
+            if (!b.IsLocked)
             {
-                b.Vx *= damping;
-                b.Vy *= damping;
-
-                double speed = Math.Sqrt(b.Vx * b.Vx + b.Vy * b.Vy);
-                const double maxSpeed = 48.0;
-                if (speed > maxSpeed)
-                {
-                    b.Vx = b.Vx / speed * maxSpeed;
-                    b.Vy = b.Vy / speed * maxSpeed;
-                }
-
-                b.X += b.Vx * dt;
-                b.Y += b.Vy * dt;
-
-                if (b.X < minX) { b.X = minX; b.Vx = Math.Abs(b.Vx) * 0.55; }
-                if (b.X > maxX) { b.X = maxX; b.Vx = -Math.Abs(b.Vx) * 0.55; }
-                if (b.Y < minY) { b.Y = minY; b.Vy = Math.Abs(b.Vy) * 0.55; }
-                if (b.Y > maxY) { b.Y = maxY; b.Vy = -Math.Abs(b.Vy) * 0.55; }
+                double inset = b.ContactRadius + BubblePhysicsWorld.WallMargin;
+                x = Math.Clamp(x + b.Vx * remainder, inset, w - inset);
+                y = Math.Clamp(y + b.Vy * remainder, inset, h - inset);
             }
-            else if (b.IsDragging)
-            {
-                b.X = Math.Clamp(b.X, minX, maxX);
-                b.Y = Math.Clamp(b.Y, minY, maxY);
-            }
-
-            // Snap to physical pixels ONLY when stationary on hover; keep continuous sub-pixel motion while drifting/dragging
-            bool snap = b.IsHovered && !b.IsDragging;
-            b.Visual.SetPosition(b.X, b.Y, dpiScaleX, dpiScaleY, snapToDevicePixels: snap);
+            b.PresentPosition(x, y, dt, dpiScaleX, dpiScaleY);
             b.Visual.UpdateFrameAnimation(dt, _elapsedTime + b.Phase, nowUtc);
         }
-
-        return _finishedScratch;
     }
 
     public void ResnapAllPositions(double dpiScaleX, double dpiScaleY)
@@ -395,8 +387,7 @@ public sealed class BubblePhysicsEngine
         for (int i = 0; i < _bodies.Count; i++)
         {
             var b = _bodies[i];
-            bool snap = b.IsHovered && !b.IsDragging && !b.IsArchiving;
-            b.Visual.SetPosition(b.X, b.Y, dpiScaleX, dpiScaleY, snapToDevicePixels: snap);
+            b.PresentPosition(b.X, b.Y, 0, dpiScaleX, dpiScaleY);
         }
     }
 
@@ -423,10 +414,15 @@ public sealed class BubblePhysicsEngine
         return result;
     }
 
+    private int RegularCount => _bodies.Count(b => !b.IsArchiving && !b.IsSuspended);
+
+    private static double TargetDiameter(TaskItem task, int regularCount) =>
+        task.IsSuspended ? SuspendedDiameter :
+        ComputeBaseDiameter(regularCount) * (task.Status == BubbleTaskStatus.Queued ? 0.88 : 1.0);
+
     public void RecalculateTargetDiameters()
     {
-        int activeCount = _bodies.Count(b => !b.IsArchiving);
-        double baseDiameter = ComputeBaseDiameter(activeCount);
+        int regularCount = RegularCount;
         foreach (var body in _bodies)
         {
             if (body.IsArchiving)
@@ -434,9 +430,7 @@ public sealed class BubblePhysicsEngine
                 continue;
             }
 
-            body.TargetDiameter = body.Visual.TaskData.Status == BubbleTaskStatus.Queued
-                ? baseDiameter * 0.88
-                : baseDiameter;
+            body.TargetDiameter = TargetDiameter(body.Visual.TaskData, regularCount);
         }
     }
 

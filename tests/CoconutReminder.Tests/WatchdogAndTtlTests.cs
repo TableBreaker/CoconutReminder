@@ -64,6 +64,47 @@ public sealed class WatchdogAndTtlTests
     }
 
     [TestMethod]
+    public void Watchdog_SkipsSuspendedTasksAndRestartsHeartbeatGracePeriodOnResume()
+    {
+        var clock = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        var store = new TaskStore(new PersistenceService(new DataPaths(_tempDir)), () => clock);
+        var created = store.UpsertTask(new CreateOrUpsertTaskRequest
+        {
+            Id = "build", Name = "Build", IsSuspended = true, Pid = 42, TtlSeconds = 30
+        });
+        clock = clock.AddDays(3);
+        Assert.AreEqual(0, store.SweepStaleAndExitedTasks(_ => throw new AssertFailedException(), false));
+        var resumed = store.PatchTask("build", new PatchTaskRequest { IsSuspended = false })!;
+        Assert.AreEqual(clock, resumed.LastHeartbeatAt);
+        Assert.AreEqual(42, resumed.Pid);
+        Assert.AreEqual(30, resumed.TtlSeconds);
+        using var watchdog = new ProcessWatchdog(store, probe: _ => new ProcessProbeResult(true, created.CreatedAt));
+        clock = clock.AddSeconds(29);
+        Assert.AreEqual(0, watchdog.RunOnce());
+        clock = clock.AddSeconds(2);
+        Assert.AreEqual(1, watchdog.RunOnce());
+        StringAssert.Contains(store.GetById("build")!.Detail!, L.Format("Str_Watchdog_HeartbeatTimeout", 30));
+    }
+
+    [TestMethod]
+    public void Watchdog_DoesNotFailATaskSuspendedAfterInspection()
+    {
+        var clock = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        var store = new TaskStore(new PersistenceService(new DataPaths(_tempDir)), () => clock);
+        store.UpsertTask(new CreateOrUpsertTaskRequest { Id = "first", Name = "First", Pid = 1 });
+        store.UpsertTask(new CreateOrUpsertTaskRequest { Id = "second", Name = "Second", Pid = 2 });
+        store.TaskCompleted += args =>
+        {
+            if (args.Task.Id == "first")
+            {
+                store.PatchTask("second", new PatchTaskRequest { IsSuspended = true });
+            }
+        };
+        Assert.AreEqual(1, store.SweepStaleAndExitedTasks(_ => new ProcessProbeResult(false, null), false));
+        Assert.IsTrue(store.GetActiveById("second")!.IsSuspended);
+    }
+
+    [TestMethod]
     public void Watchdog_ArchivesExitedPidTaskWithReason()
     {
         var clock = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);

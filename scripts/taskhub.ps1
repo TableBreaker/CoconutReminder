@@ -5,6 +5,8 @@
     .\scripts\taskhub.ps1 health
     .\scripts\taskhub.ps1 start web-app "Build frontend bundle" -Id build-1 -Progress 15 -Detail "Installing dependencies"
     .\scripts\taskhub.ps1 update build-1 -Progress 80 -Detail "Minifying assets"
+    .\scripts\taskhub.ps1 suspend build-1
+    .\scripts\taskhub.ps1 resume build-1
     .\scripts\taskhub.ps1 done build-1 -Detail "Build complete"
     .\scripts\taskhub.ps1 fail build-1 -Detail "Build failed"
     .\scripts\taskhub.ps1 list -State active
@@ -12,7 +14,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('start', 'update', 'done', 'fail', 'cancel', 'list', 'health', 'clear-archive')]
+    [ValidateSet('start', 'update', 'suspend', 'resume', 'done', 'fail', 'cancel', 'list', 'health', 'clear-archive')]
     [string]$Command,
 
     [Parameter(Position = 1)]
@@ -106,13 +108,15 @@ switch ($Command) {
         if ($Json) { $res | ConvertTo-Json -Depth 6 } else { $res }
     }
 
-    'update' {
+    { $_ -in 'update', 'suspend', 'resume' } {
         $resolvedId = if (-not [string]::IsNullOrWhiteSpace($Id)) { $Id } else { $Arg1 }
         if ([string]::IsNullOrWhiteSpace($resolvedId)) {
+            if ($Command -ne 'update') { throw "Usage: taskhub $Command <id>" }
             throw "Usage: taskhub update <id> [-Status ...] [-Progress 0..100] [-Detail <text>] [-Name <name>]"
         }
 
         $payload = @{}
+        if ($Command -ne 'update') { $payload.isSuspended = $Command -eq 'suspend' }
         if (-not [string]::IsNullOrWhiteSpace($Repo)) { $payload.repo = $Repo }
         if (-not [string]::IsNullOrWhiteSpace($Name)) { $payload.name = $Name }
         if (-not [string]::IsNullOrWhiteSpace($Kind)) { $payload.kind = $Kind }
@@ -184,7 +188,7 @@ switch ($Command) {
         if ($Json) {
             $res | ConvertTo-Json -Depth 6
         } else {
-            $res.tasks | Format-Table id, repo, kind, status, progress, name, detail -AutoSize
+            $res.tasks | Format-Table id, repo, kind, status, isSuspended, progress, name, detail -AutoSize
         }
     }
 

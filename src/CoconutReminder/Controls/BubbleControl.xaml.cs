@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -15,9 +16,14 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
     public TaskItem TaskData { get; private set; } = new();
     public double Diameter { get; private set; } = 132;
     public bool IsArchiving { get; private set; }
+    internal double OutlineRadius => Diameter / 2 - (_hasHighlightRing ? TagDoubleRing.Margin.Left :
+        TrackRing.Visibility == Visibility.Visible ? TrackRing.Margin.Left :
+        BlockedRing.Visibility == Visibility.Visible ? BlockedRing.Margin.Left : BubbleBody.Margin.Left);
 
     private readonly Func<string?, TagVisualStyle?>? _tagStyleResolver;
     private readonly Func<string?, RepoTheme>? _repoThemeResolver;
+    private readonly BitmapCache _movingFace = new() { EnableClearType = false, SnapsToDevicePixels = false };
+    private readonly double _systemScale;
     private double _lastRenderedSweep = -1;
     private double _lastRenderedDiameter = -1;
     private bool _isIndeterminateArc;
@@ -32,9 +38,20 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         Func<string?, RepoTheme>? repoThemeResolver = null)
     {
         InitializeComponent();
+        // Before attachment to a window a visual uses the system DPI, the baseline
+        // WPF already applies to its bitmap caches.
+        _systemScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         _tagStyleResolver = tagStyleResolver;
         _repoThemeResolver = repoThemeResolver;
     }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        UpdateCacheScale(newDpi.DpiScaleX);
+    }
+
+    internal void UpdateCacheScale(double monitorScale) => _movingFace.RenderAtScale = monitorScale / _systemScale;
 
     public void BindTask(TaskItem item)
     {
@@ -49,9 +66,18 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         // A heartbeat or progress report should not replace brushes, reset the glow,
         // or rebuild an unchanged arc. Settings changes call RefreshVisual directly.
         if (previous.Id.Length == 0 || previous.Id != item.Id || previous.Repo != item.Repo ||
-            previous.Kind != item.Kind || previous.Status != item.Status)
+            previous.Kind != item.Kind || previous.Status != item.Status || previous.IsSuspended != item.IsSuspended)
         {
             ApplyVisualState();
+            return;
+        }
+
+        if (item.IsSuspended)
+        {
+            if (previous.Name != item.Name || previous.Url != item.Url)
+            {
+                RefreshSuspendedText();
+            }
             return;
         }
 
@@ -82,8 +108,9 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
 
     public void SetDiameter(double diameter)
     {
-        var clamped = Math.Clamp(diameter, 78, 160);
-        if (Math.Abs(Diameter - clamped) < 0.25)
+        var clamped = Math.Clamp(diameter, BubblePhysicsEngine.SuspendedDiameter, 160);
+        if (Diameter == clamped ||
+            (clamped != BubblePhysicsEngine.SuspendedDiameter && Math.Abs(Diameter - clamped) < 0.25))
         {
             return;
         }
@@ -107,12 +134,20 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         double rawX = centerX - Diameter / 2.0;
         double rawY = centerY - Diameter / 2.0;
 
+        // Translate the face as one texture so glyphs and borders stay together
+        // between pixels. Hover and natural rest restore native text.
+        var cache = snapToDevicePixels ? null : _movingFace;
+        if (BubbleFace.CacheMode != cache) BubbleFace.CacheMode = cache;
+
         if (snapToDevicePixels)
         {
             double sx = dpiScaleX > 0 ? dpiScaleX : 1.0;
             double sy = dpiScaleY > 0 ? dpiScaleY : 1.0;
-            BubbleTranslate.X = Math.Round(rawX * sx) / sx;
-            BubbleTranslate.Y = Math.Round(rawY * sy) / sy;
+            // The hover zoom is centered, so snap the transformed top-left corner.
+            double offsetX = ActualWidth * (1 - BubbleScale.ScaleX) / 2;
+            double offsetY = ActualHeight * (1 - BubbleScale.ScaleY) / 2;
+            BubbleTranslate.X = Math.Round((rawX + offsetX) * sx) / sx - offsetX;
+            BubbleTranslate.Y = Math.Round((rawY + offsetY) * sy) / sy - offsetY;
         }
         else
         {
@@ -134,7 +169,7 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
 
     public void UpdateFrameAnimation(double dtSeconds, double phaseRad, DateTimeOffset nowUtc)
     {
-        if (IsArchiving)
+        if (IsArchiving || TaskData.IsSuspended)
         {
             return;
         }
@@ -165,18 +200,32 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         }
     }
 
-    public void EnterArchivingVisual(BubbleTaskStatus terminalStatus)
+    private void HideActiveVisuals()
     {
-        IsArchiving = true;
-        TaskData.Status = terminalStatus;
         ActiveContent.Visibility = Visibility.Collapsed;
-        ArchiveOverlay.Visibility = Visibility.Visible;
         BlockedRing.Visibility = Visibility.Collapsed;
         ProgressArc.Visibility = Visibility.Collapsed;
         GlowRing.Visibility = Visibility.Collapsed;
         TagGlowRing.Visibility = Visibility.Collapsed;
         TagDoubleRing.Visibility = Visibility.Collapsed;
         _hasHighlightRing = false;
+    }
+
+    public void EnterArchivingVisual(BubbleTaskStatus terminalStatus)
+    {
+        IsArchiving = true;
+        TaskData.Status = terminalStatus;
+        TaskData.IsSuspended = false;
+        TaskData.SuspendedAt = null;
+        HideActiveVisuals();
+        SuspendedContent.Visibility = Visibility.Collapsed;
+        BubbleBody.Margin = new Thickness(4);
+        if (Diameter < 78)
+        {
+            ArchiveIcon.FontSize = 20;
+            ArchiveLabel.FontSize = 9;
+        }
+        ArchiveOverlay.Visibility = Visibility.Visible;
         TrackRing.Visibility = Visibility.Visible;
         TrackRing.Opacity = 0.92;
 
@@ -228,9 +277,28 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
     private void ApplyVisualState()
     {
         var theme = _repoThemeResolver?.Invoke(TaskData.Repo) ?? RepoPalette.GetTheme(TaskData.Repo);
+        var textBrush = theme.CreateTextBrush();
+        if (TaskData.IsSuspended)
+        {
+            HideActiveVisuals();
+            Opacity = 1;
+            TrackRing.Visibility = Visibility.Collapsed;
+            BubbleBody.Margin = new Thickness(0);
+            BubbleBody.Fill = BuildThreeStopGlassBrush(theme.GradientTopColor, theme.GradientMidColor, theme.BadgeBgColor);
+            BubbleBody.Stroke = FreezeSolid(TagColorHelper.Blend(theme.AccentColor, TagColorHelper.WarmBaseColor, 0.74));
+            BubbleBody.StrokeThickness = 1.2;
+            SuspendedContent.Visibility = Visibility.Visible;
+            PauseIcon.Fill = textBrush;
+            SuspendedNumber.Foreground = textBrush;
+            RefreshSuspendedText();
+            return;
+        }
+
+        SuspendedContent.Visibility = Visibility.Collapsed;
+        ActiveContent.Visibility = Visibility.Visible;
+        BubbleBody.Margin = new Thickness(4);
         var accentBrush = theme.CreateAccentBrush();
         var trackBrush = theme.CreateTrackBrush();
-        var textBrush = theme.CreateTextBrush();
 
         _glowBaseOpacity = theme.GlowBaseOpacity;
         _glowAmpOpacity = theme.GlowAmpOpacity;
@@ -323,6 +391,32 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         RefreshMetaText(now);
     }
 
+    private void RefreshSuspendedText()
+    {
+        var title = TaskData.Name;
+        var reference = Regex.Match(title, @"(?:\bMR\s*)?!([0-9]+)", RegexOptions.IgnoreCase);
+        var number = reference.Groups[1].Value;
+        if (Uri.TryCreate(TaskData.Url, UriKind.Absolute, out var url))
+        {
+            var path = Regex.Match(url.AbsolutePath, @"/merge_requests/([0-9]+)(?:/|$)");
+            if (path.Success)
+            {
+                number = path.Groups[1].Value;
+            }
+        }
+
+        if (reference.Success)
+        {
+            title = title.Remove(reference.Index, reference.Length)
+                .Trim(' ', ':', '：', '-', '·', '[', ']', '【', '】');
+        }
+        title = Regex.Replace(title, @"\s+", " ").Trim();
+        SuspendedNumber.Text = number.Length == 0 ? string.Empty : "!" + number;
+        SuspendedNumber.Visibility = number.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        SuspendedName.Text = title;
+        SuspendedName.Visibility = title.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void RefreshMetaText(DateTimeOffset nowUtc)
     {
         string next = TaskData.Status switch
@@ -343,7 +437,7 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
 
     private void UpdateProgressArcGeometry(bool force = false)
     {
-        if (TaskData.Status != BubbleTaskStatus.Running)
+        if (TaskData.IsSuspended || TaskData.Status != BubbleTaskStatus.Running)
         {
             return;
         }

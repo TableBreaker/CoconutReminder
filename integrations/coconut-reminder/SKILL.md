@@ -22,6 +22,7 @@ Confirm `ok=true` and the expected port before sending tasks. If the port is unr
 - Generate a fresh ID for each independent run and keep using that same ID until archiving. Only update bubbles you created. If shell variables do not persist across commands, pass the literal ID string.
 - Set `-Progress` only when progress is measurable. Use `-Status blocked` while waiting on user confirmation or external conditions, and switch back to `running` when resumed. Pass `-ProcessId` only for long-running monitored processes, and `-TtlSeconds` only when sending periodic heartbeats.
 - Update at meaningful milestones and archive once with `done`, `fail`, or `cancel` based on the actual outcome. Leave unfinished tasks active.
+- If the user wants a task to stay visible as a small bubble, use `& $cli suspend $id -Json`. Progress updates keep it suspended. Use `& $cli resume $id -Json` to restore the full bubble. Suspension pauses PID and heartbeat checks. You can archive a suspended task directly.
 
 ```powershell
 $id = 'agent-' + [Guid]::NewGuid().ToString('N')

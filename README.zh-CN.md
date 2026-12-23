@@ -71,8 +71,10 @@ $id = 'demo-' + [guid]::NewGuid().ToString('N')
 
 ```powershell
 $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
-& $cli start web "检查合并请求" -Id $reviewId -Kind mr_merge -Url "https://example.com/reviews/42" -Source agent -Json
+& $cli start web "检查合并请求" -Id $reviewId -Kind mr_merge -Url "https://example.com/web/-/merge_requests/42" -Source agent -Json
+& $cli suspend $reviewId -Json
 & $cli list -State active -Kind mr_merge -Json
+& $cli resume $reviewId -Json
 & $cli done $reviewId -Detail "评审完成" -Json
 ```
 
@@ -86,7 +88,8 @@ $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
 
 1. **添加任务。** 点击空白页的「添加任务」或顶栏的「＋」，输入名称后按回车。项目可选，留空归入 `other`。展开「更多选项」可设置初始状态、标签、详情和 HTTP/HTTPS 链接。
 2. **查看进度。** 点击项目名筛选，拖动气泡调整位置。悬停可查看详情、打开关联链接，或标记完成和失败。虚线环表示等待，较小的气泡表示排队。
-3. **回看结果。** 点击底部「已归档」，按任务名、项目、来源或说明搜索。每批加载 20 条，最多保留 500 条。按 Esc 可取消清空确认，再按一次收起抽屉。
+3. **挂起长期等待的任务。** 悬停后点「挂起」，或在添加任务的「更多选项」里勾选「创建时挂起」。气泡会缩成带暂停符号的小圆，在原画布内缓慢自由漂动。悬停可查看挂起时长、完整标题和链接，点「恢复」显示最新进度，也可直接归档。挂起会保留到下次启动。
+4. **回看结果。** 点击底部「已归档」，按任务名、项目、来源或说明搜索。每批加载 20 条，最多保留 500 条。按 Esc 可取消清空确认，再按一次收起抽屉。
 
 > 「清空已归档」会删除全部归档，包括搜索未命中的记录。确认前请核对总数。
 
@@ -154,9 +157,12 @@ $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
 | --- | --- |
 | `id`、`repo` | 任务 ID 和项目名或路径。省略 ID 时自动生成，项目默认为 `other` |
 | `status`、`progress` | 状态可选 `running`、`queued`、`blocked`，默认为 `running`。进度为 0 到 100 |
+| `isSuspended` | 创建或更新时传 `true` 挂起，传 `false` 恢复。省略时保留已有挂起标记。挂起任务仍属 `active`，可更新状态和进度，返回的 `suspendedAt` 表示本次挂起的开始时间 |
 | `kind`、`url` | 标签标识，默认为 `general`。关联链接支持 HTTP 和 HTTPS |
 | `detail`、`source` | 详情和任务来源 |
 | `pid`、`ttlSeconds` | 监控进程和心跳超时秒数。仅在有持续心跳时设置超时 |
+
+挂起期间暂停 PID 和心跳超时检查。恢复时从当前时间重新计算心跳超时，继续检查原 PID。任务总耗时包含挂起时间。
 
 ### PowerShell
 
@@ -234,7 +240,8 @@ dotnet test CoconutReminder.sln -c Release
 | --- | --- |
 | `App` | 单实例、托盘、自启、本地 API、启动恢复与退出。登录启动时延迟创建窗口 |
 | `MainWindow`、`ProjectFilters` | 窗口尺寸和 DPI、项目筛选、弹层切换、订阅 Store 事件并调度到界面线程 |
-| `BubbleBoard`、`BubblePhysicsEngine`、`FramePacer` | 气泡、悬停卡、拖动与碰撞。依照 WPF 渲染时钟按约 60 帧更新，隐藏、最小化和空画布时停用 |
+| `BubbleBoard`、`FramePacer` | 气泡展示、悬停卡和位置调整。画面跟随 WPF 渲染时钟逐帧更新，独立于物理模拟频率。窗口隐藏、最小化或画布为空时暂停更新 |
+| `BubblePhysicsEngine`、`BubblePhysicsWorld` | 使用 [Box2D.NET](THIRD-PARTY-NOTICES.md) 模拟气泡漂浮和碰撞，日常频率为 60 Hz，高速碰撞时可短暂提升至 240 Hz |
 | `ArchiveDrawer` | 归档快照、延迟搜索、分批显示和全量删除确认 |
 | `ManualTaskPanel`、`SettingsPanel` | 任务输入、标签和项目草稿、调色预览、MR 模板与语言切换 |
 | `LocalizationService` | 内嵌中英文词条、系统语言检测与运行时动态切换 |

@@ -67,6 +67,8 @@
                                                   SelectedValuePath="Key" AutomationProperties.Name="{DynamicResource Str_Manual_Tag}" />
                                     </StackPanel>
                                 </Grid>
+                                <CheckBox x:Name="AddSuspendedCheckBox" Content="{DynamicResource Str_Manual_StartSuspended}"
+                                          Foreground="#6D5F52" VerticalContentAlignment="Center" Margin="0,0,0,10" />
                                 <TextBlock Text="{DynamicResource Str_Manual_Detail}" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="AddDetailBox" Style="{StaticResource WarmTextBoxStyle}" Height="58"
                                          TextWrapping="Wrap" VerticalContentAlignment="Top" AcceptsReturn="True"

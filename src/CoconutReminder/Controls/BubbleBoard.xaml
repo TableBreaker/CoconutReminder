@@ -80,79 +80,89 @@
                         CornerRadius="14"
                         Padding="12,10"
                         RenderOptions.ClearTypeHint="Enabled">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <WrapPanel VerticalAlignment="Center">
-                                <Border x:Name="HoverRepoBadge"
-                                        CornerRadius="6"
-                                        Padding="7,2"
-                                        Margin="0,0,5,0">
-                                    <TextBlock x:Name="HoverRepoText"
-                                               MaxWidth="148"
-                                               TextTrimming="CharacterEllipsis"
-                                               FontSize="10"
-                                               FontWeight="SemiBold" />
-                                </Border>
-                                <Border x:Name="HoverTagBadge"
-                                        CornerRadius="6"
-                                        Padding="6,2"
-                                        Margin="0,0,5,0"
-                                        BorderThickness="1"
-                                        Visibility="Collapsed">
-                                    <TextBlock x:Name="HoverTagText"
-                                               MaxWidth="90"
-                                               TextTrimming="CharacterEllipsis"
-                                               FontSize="9.5"
-                                               FontWeight="Bold" />
-                                </Border>
-                                <Border x:Name="HoverStatusBadge"
-                                        CornerRadius="6"
-                                        Padding="6,2"
-                                        Background="#EFE7D9">
-                                    <TextBlock x:Name="HoverStatusText"
-                                               FontSize="10"
-                                               FontWeight="Medium"
-                                               Foreground="#7C6E60" />
-                                </Border>
-                            </WrapPanel>
-                            <TextBlock x:Name="HoverElapsedText"
-                                       Grid.Column="1"
-                                       HorizontalAlignment="Right"
-                                       VerticalAlignment="Center"
-                                       FontSize="10.5"
-                                       Foreground="#87796B" />
-                        </Grid>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ScrollViewer x:Name="HoverInfoScroll" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <WrapPanel VerticalAlignment="Center">
+                                        <Border x:Name="HoverRepoBadge"
+                                                CornerRadius="6"
+                                                Padding="7,2"
+                                                Margin="0,0,5,0">
+                                            <TextBlock x:Name="HoverRepoText"
+                                                       MaxWidth="148"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold" />
+                                        </Border>
+                                        <Border x:Name="HoverTagBadge"
+                                                CornerRadius="6"
+                                                Padding="6,2"
+                                                Margin="0,0,5,0"
+                                                BorderThickness="1"
+                                                Visibility="Collapsed">
+                                            <TextBlock x:Name="HoverTagText"
+                                                       MaxWidth="90"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       FontSize="9.5"
+                                                       FontWeight="Bold" />
+                                        </Border>
+                                        <Border x:Name="HoverStatusBadge"
+                                                CornerRadius="6"
+                                                Padding="6,2"
+                                                Background="#EFE7D9">
+                                            <TextBlock x:Name="HoverStatusText"
+                                                       FontSize="10"
+                                                       FontWeight="Medium"
+                                                       Foreground="#7C6E60" />
+                                        </Border>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="HoverElapsedText"
+                                               Grid.Column="1"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               FontSize="10.5"
+                                               Foreground="#87796B" />
+                                </Grid>
 
-                        <TextBlock x:Name="HoverTitleText"
-                                   MaxHeight="42"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="#3B312B"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,4" />
+                                <TextBlock x:Name="HoverTitleText"
+                                           MaxHeight="42"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="#3B312B"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,4" />
 
-                        <TextBlock x:Name="HoverDetailText"
-                                   FontSize="11.5"
-                                   Foreground="#6D5F52"
-                                   TextWrapping="Wrap"
-                                   MaxHeight="68"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                                   Margin="0,0,0,6" />
+                                <TextBlock x:Name="HoverDetailText"
+                                           FontSize="11.5"
+                                           Foreground="#6D5F52"
+                                           TextWrapping="Wrap"
+                                           MaxHeight="68"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                           Margin="0,0,0,6" />
 
-                        <TextBlock x:Name="HoverMetaText"
-                                   FontSize="10.5"
-                                   TextTrimming="CharacterEllipsis"
-                                   Foreground="#87796B"
-                                   Margin="0,0,0,8" />
+                                <TextBlock x:Name="HoverMetaText"
+                                           FontSize="10.5"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="#87796B"
+                                           Margin="0,0,0,8" />
+                            </StackPanel>
+                        </ScrollViewer>
 
-                        <Button x:Name="HoverOpenUrlButton"
+                        <Button x:Name="HoverOpenUrlButton" Grid.Row="1"
                                 Style="{StaticResource ActionPillButtonStyle}"
                                 Content="{DynamicResource Str_Hover_OpenLink}"
                                 Background="#F0E8DA"
@@ -162,30 +172,42 @@
                                 Visibility="Collapsed"
                                 Click="HoverOpenUrlButton_Click" />
 
-                        <Grid>
+                        <Grid Grid.Row="2">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="62" />
+                                <ColumnDefinition Width="6" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="1.1*" />
                             </Grid.ColumnDefinitions>
 
-                            <Button Grid.Column="0"
+                            <Button x:Name="HoverSuspendButton"
                                     Style="{StaticResource ActionPillButtonStyle}"
+                                    Padding="3,5"
+                                    Background="#E6EBEE"
+                                    BorderBrush="#CCD7DC"
+                                    Foreground="#4B6170"
+                                    Click="HoverSuspendButton_Click" />
+
+                            <Button x:Name="HoverCompleteButton" Grid.Column="2"
+                                    Style="{StaticResource ActionPillButtonStyle}"
+                                    Padding="3,5"
                                     Content="{DynamicResource Str_Hover_Complete}"
                                     Background="#E5EFE3"
                                     BorderBrush="#C4D8C1"
                                     Foreground="#486846"
                                     Click="HoverCompleteButton_Click" />
 
-                            <Button Grid.Column="2"
+                            <Button x:Name="HoverFailButton" Grid.Column="4"
                                     Style="{StaticResource ActionPillButtonStyle}"
+                                    Padding="3,5"
                                     Content="{DynamicResource Str_Hover_Fail}"
                                     Background="#F3E2DE"
                                     BorderBrush="#DEC0B9"
                                     Foreground="#8F4437"
                                     Click="HoverFailButton_Click" />
                         </Grid>
-                    </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Canvas>

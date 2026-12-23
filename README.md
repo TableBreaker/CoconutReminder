@@ -71,8 +71,10 @@ Use `fail` instead of `done` on failure, or `cancel` when aborted. Use `-Kind` a
 
 ```powershell
 $reviewId = 'review-' + [guid]::NewGuid().ToString('N')
-& $cli start web "Review merge request" -Id $reviewId -Kind mr_merge -Url "https://example.com/reviews/42" -Source agent -Json
+& $cli start web "Review merge request" -Id $reviewId -Kind mr_merge -Url "https://example.com/web/-/merge_requests/42" -Source agent -Json
+& $cli suspend $reviewId -Json
 & $cli list -State active -Kind mr_merge -Json
+& $cli resume $reviewId -Json
 & $cli done $reviewId -Detail "Review complete" -Json
 ```
 
@@ -86,7 +88,8 @@ Check `GET /api/health`, create a bubble with `POST /api/tasks`, update progress
 
 1. **Add tasks.** Click **+ Add Task** on the empty board or **+** in the top bar, type a task name, and press Enter. Project is optional (defaults to `other`). Expand **More Options** to set initial status, tag, details, and an HTTP/HTTPS link.
 2. **Track progress.** Click a project pill to filter and drag bubbles to arrange them. Hover a bubble to view details, open its link, or mark it complete/failed. Dashed rings indicate blocked tasks; smaller bubbles indicate queued tasks.
-3. **Review archive.** Click **Archived** at the bottom to search by name, project, source, or detail. Loads 20 items per batch and keeps up to 500 records. Press Esc to dismiss the clear confirmation, and press Esc again to close the drawer.
+3. **Suspend a long wait.** Hover a bubble and click **Suspend**, or select **Start suspended** under **More Options** when adding a task. The bubble shrinks and drifts slowly around the board with a pause icon. Hover to see the full title, link, and time suspended. Click **Resume** to show the latest progress or archive the task directly. Suspension persists across restarts.
+4. **Review archive.** Click **Archived** at the bottom to search by name, project, source, or detail. Loads 20 items per batch and keeps up to 500 records. Press Esc to dismiss the clear confirmation, and press Esc again to close the drawer.
 
 > **Clear All** removes every archived record, including items not matching the current search filter. Check the total count before confirming.
 
@@ -154,9 +157,12 @@ Only `name` is required for `POST /api/tasks`. All other fields are optional:
 | --- | --- |
 | `id`, `repo` | Task ID and project key or path. ID is auto-generated if omitted; project defaults to `other` |
 | `status`, `progress` | Status: `running`, `queued`, or `blocked` (default `running`). Progress: `0` to `100` |
+| `isSuspended` | Send `true` to suspend or `false` to resume on POST or PATCH. Omit to preserve the setting. Suspended tasks remain `active` and accept status and progress updates. The response includes the suspension start time in `suspendedAt`. |
 | `kind`, `url` | Tag key (default `general`) and associated HTTP/HTTPS URL |
 | `detail`, `source` | Detail text and task source |
 | `pid`, `ttlSeconds` | Monitored process ID and heartbeat timeout in seconds (set TTL only when sending heartbeats) |
+
+Suspending a task pauses PID and heartbeat checks. Resuming resets the heartbeat timeout and checks the original PID again. Total elapsed time includes time spent suspended.
 
 ### PowerShell
 
@@ -234,7 +240,8 @@ To refresh bundled docs/scripts without rebuilding the EXE, run `.\scripts\publi
 | --- | --- |
 | `App` | Single-instance guard, system tray, auto-start, local API, startup recovery, and graceful exit; defers window creation on tray-only login |
 | `MainWindow`, `ProjectFilters` | Window bounds and DPI, project filters, overlay toggles, store subscriptions, and UI thread marshaling |
-| `BubbleBoard`, `BubblePhysicsEngine`, `FramePacer` | Bubbles, hover card, dragging, and collision physics paced to WPF rendering (~60 fps), paused when hidden, minimized, or empty |
+| `BubbleBoard`, `FramePacer` | Bubble display, hover cards, and positioning. The board updates on each WPF frame independently of the physics rate and pauses when hidden, minimized, or empty. |
+| `BubblePhysicsEngine`, `BubblePhysicsWorld` | [Box2D.NET](THIRD-PARTY-NOTICES.md) simulates bubble drift and collisions at 60 Hz, with brief increases to 240 Hz for fast collisions. |
 | `ArchiveDrawer` | Archive snapshots, debounced search, paged rendering, and clear-all confirmation |
 | `ManualTaskPanel`, `SettingsPanel` | Task input, tag/project forms, live color preview, MR preset, and live language switcher |
 | `LocalizationService` | Embedded English / Simplified Chinese dictionary with system detection and runtime resource updates |

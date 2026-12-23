@@ -240,6 +240,11 @@ public partial class MainWindow : Window
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != System.Windows.Input.Key.Escape) return;
+        if (Board.CancelAim())
+        {
+            e.Handled = true;
+            return;
+        }
         if (SettingsOverlay.IsOpen) SettingsOverlay.Close();
         else if (TaskEditor.IsOpen) TaskEditor.Close();
         else if (!History.HandleEscape()) return;
@@ -251,6 +256,7 @@ public partial class MainWindow : Window
 
     private void OpenTaskEditor()
     {
+        Board.CancelAim();
         Board.ClearHoverState();
         History.Close();
         SettingsOverlay.Close();
@@ -259,6 +265,7 @@ public partial class MainWindow : Window
 
     public void OpenSettingsModal(SettingsTab? initialTab = null)
     {
+        Board.CancelAim();
         Board.ClearHoverState();
         History.Close();
         TaskEditor.Close();
@@ -267,6 +274,7 @@ public partial class MainWindow : Window
 
     private void ArchiveTriggerBar_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        Board.CancelAim();
         Board.ClearHoverState();
         History.Open();
     }

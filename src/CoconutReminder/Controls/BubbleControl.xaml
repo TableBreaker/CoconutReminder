@@ -24,71 +24,197 @@
                  IsHitTestVisible="False"
                  Opacity="0.18" />
 
-        <!-- Custom tag outer double ring (~75% opacity, 1.8px stroke, dynamic accent color) -->
-        <Ellipse x:Name="TagDoubleRing"
-                 Margin="-3.5"
-                 StrokeThickness="1.8"
-                 Visibility="Collapsed"
-                 IsHitTestVisible="False"
-                 Opacity="0.75" />
-
         <!-- Soft breathing outer glow halo (zero-shader RadialGradientBrush, filled dynamically by repo theme ~16-20% opacity) -->
         <Ellipse x:Name="GlowRing"
                  Margin="-10"
                  IsHitTestVisible="False"
                  Opacity="0.18" />
 
-        <!-- Soft warm brown circular shadow (#4A3A2A, zero-shader RadialGradientBrush) -->
-        <Ellipse x:Name="BubbleShadow"
-                 Margin="-2,5,-2,-3"
-                 IsHitTestVisible="False">
-            <Ellipse.Fill>
-                <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                    <GradientStop Color="#244A3A2A" Offset="0.62" />
-                    <GradientStop Color="#0F4A3A2A" Offset="0.82" />
-                    <GradientStop Color="#004A3A2A" Offset="1.0" />
-                </RadialGradientBrush>
-            </Ellipse.Fill>
-        </Ellipse>
+        <!-- Keep per-frame opacity and rotation changes outside the cached face. -->
+        <Grid x:Name="BubbleFace">
+            <!-- Custom tag outer double ring (~75% opacity, 1.8px stroke, dynamic accent color) -->
+            <Ellipse x:Name="TagDoubleRing"
+                     Margin="-3.5"
+                     StrokeThickness="1.8"
+                     Visibility="Collapsed"
+                     IsHitTestVisible="False"
+                     Opacity="0.75" />
 
-        <!-- Main opaque warm Morandi bubble disc -->
-        <Ellipse x:Name="BubbleBody"
-                 Margin="4"
-                 StrokeThickness="1.15" />
+            <!-- Soft warm brown circular shadow (#4A3A2A, zero-shader RadialGradientBrush) -->
+            <Ellipse x:Name="BubbleShadow"
+                     Margin="-2,5,-2,-3"
+                     IsHitTestVisible="False">
+                <Ellipse.Fill>
+                    <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+                        <GradientStop Color="#244A3A2A" Offset="0.62" />
+                        <GradientStop Color="#0F4A3A2A" Offset="0.82" />
+                        <GradientStop Color="#004A3A2A" Offset="1.0" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
 
-        <!-- Subtle warm porcelain specular highlight arc -->
-        <Ellipse Margin="15,10,19,0"
-                 Height="22"
-                 VerticalAlignment="Top"
-                 IsHitTestVisible="False"
-                 Opacity="0.44">
-            <Ellipse.Fill>
-                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                    <GradientStop Color="#CCFFFDF8" Offset="0" />
-                    <GradientStop Color="#00FFFDF8" Offset="1" />
-                </LinearGradientBrush>
-            </Ellipse.Fill>
-        </Ellipse>
+            <!-- Main opaque warm Morandi bubble disc -->
+            <Ellipse x:Name="BubbleBody"
+                     Margin="4"
+                     StrokeThickness="1.15" />
 
-        <!-- Progress base track ring -->
-        <Ellipse x:Name="TrackRing"
-                 Margin="2"
-                 StrokeThickness="3.2"
-                 Opacity="1.0"
-                 IsHitTestVisible="False" />
+            <!-- Subtle warm porcelain specular highlight arc -->
+            <Ellipse Margin="15,10,19,0"
+                     Height="22"
+                     VerticalAlignment="Top"
+                     IsHitTestVisible="False"
+                     Opacity="0.44">
+                <Ellipse.Fill>
+                    <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                        <GradientStop Color="#CCFFFDF8" Offset="0" />
+                        <GradientStop Color="#00FFFDF8" Offset="1" />
+                    </LinearGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
 
-        <!-- Blocked warm ginger-wheat dashed ring (#C69A53) -->
-        <Ellipse x:Name="BlockedRing"
-                 Margin="2"
-                 Stroke="#C69A53"
-                 StrokeThickness="2.8"
-                 StrokeDashArray="4.5,3.5"
-                 StrokeDashCap="Round"
-                 Visibility="Collapsed"
-                 IsHitTestVisible="False" />
+            <!-- Progress base track ring -->
+            <Ellipse x:Name="TrackRing"
+                     Margin="2"
+                     StrokeThickness="3.2"
+                     Opacity="1.0"
+                     IsHitTestVisible="False" />
+
+            <!-- Blocked warm ginger-wheat dashed ring (#C69A53) -->
+            <Ellipse x:Name="BlockedRing"
+                     Margin="2"
+                     Stroke="#C69A53"
+                     StrokeThickness="2.8"
+                     StrokeDashArray="4.5,3.5"
+                     StrokeDashCap="Round"
+                     Visibility="Collapsed"
+                     IsHitTestVisible="False" />
+
+            <!-- Active content -->
+            <Grid x:Name="ActiveContent"
+                  Margin="14,12,14,12"
+                  IsHitTestVisible="False"
+                  RenderOptions.ClearTypeHint="Enabled">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Repo badge + optional custom tag badge (pure text, no icon) -->
+                <StackPanel Grid.Row="0"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            Margin="0,2,0,3">
+                    <Border x:Name="RepoBadge"
+                            CornerRadius="8"
+                            Padding="6.5,1.5">
+                        <TextBlock x:Name="RepoText"
+                                   FontSize="9.5"
+                                   FontWeight="SemiBold"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+                    </Border>
+
+                    <Border x:Name="TagBadge"
+                            CornerRadius="8"
+                            Padding="5.5,1.5"
+                            Margin="3.5,0,0,0"
+                            BorderThickness="1"
+                            Visibility="Collapsed">
+                        <TextBlock x:Name="TagBadgeText"
+                                   FontSize="9"
+                                   FontWeight="Bold"
+                                   MaxWidth="56"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+                    </Border>
+                </StackPanel>
+
+                <!-- Task Name -->
+                <TextBlock x:Name="NameText"
+                           Grid.Row="1"
+                           TextAlignment="Center"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           TextTrimming="CharacterEllipsis"
+                           MaxHeight="40"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#3B312B"
+                           LineHeight="16"
+                           FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+
+                <!-- Elapsed / status micro badge -->
+                <Border x:Name="StatusPill"
+                        Grid.Row="2"
+                        HorizontalAlignment="Center"
+                        CornerRadius="7"
+                        Padding="6,1"
+                        Margin="0,3,0,1"
+                        Background="Transparent">
+                    <TextBlock x:Name="MetaText"
+                               FontSize="10"
+                               FontWeight="Medium"
+                               Foreground="#87796B"
+                               FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+                </Border>
+            </Grid>
+
+            <!-- Compact layout for a suspended task. The pause icon does not depend on emoji fonts. -->
+            <StackPanel x:Name="SuspendedContent"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Visibility="Collapsed"
+                        IsHitTestVisible="False"
+                        TextElement.FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
+                        TextElement.FontWeight="SemiBold"
+                        RenderOptions.ClearTypeHint="Enabled">
+                <StackPanel Orientation="Horizontal"
+                            Height="15"
+                            HorizontalAlignment="Center">
+                    <Path x:Name="PauseIcon"
+                          Data="M0,0 H2 V8 H0 Z M4,0 H6 V8 H4 Z"
+                          VerticalAlignment="Center" />
+                    <TextBlock x:Name="SuspendedNumber"
+                               Margin="4,0,0,0"
+                               MaxWidth="40"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock x:Name="SuspendedName"
+                           MaxWidth="54"
+                           FontSize="10.5"
+                           TextAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="#4D433C" />
+            </StackPanel>
+
+            <!-- Archiving transition state overlay -->
+            <StackPanel x:Name="ArchiveOverlay"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Visibility="Collapsed"
+                        IsHitTestVisible="False"
+                        RenderOptions.ClearTypeHint="Enabled">
+                <TextBlock x:Name="ArchiveIcon"
+                           Text="✓"
+                           FontSize="30"
+                           FontWeight="Bold"
+                           HorizontalAlignment="Center" />
+                <TextBlock x:Name="ArchiveLabel"
+                           Text="{DynamicResource Str_Status_Archived}"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"
+                           Margin="0,2,0,0"
+                           FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+            </StackPanel>
+        </Grid>
 
         <!-- Active progress / rotating indeterminate arc (driven purely by RotateTransform.Angle) -->
         <Path x:Name="ProgressArc"
+              SnapsToDevicePixels="False"
               StrokeThickness="3.4"
               StrokeStartLineCap="Round"
               StrokeEndLineCap="Round"
@@ -98,97 +224,5 @@
                 <RotateTransform x:Name="ArcRotate" Angle="0" />
             </Path.RenderTransform>
         </Path>
-
-        <!-- Active content -->
-        <Grid x:Name="ActiveContent"
-              Margin="14,12,14,12"
-              IsHitTestVisible="False"
-              RenderOptions.ClearTypeHint="Enabled">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <!-- Repo badge + optional custom tag badge (pure text, no icon) -->
-            <StackPanel Grid.Row="0"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Center"
-                        Margin="0,2,0,3">
-                <Border x:Name="RepoBadge"
-                        CornerRadius="8"
-                        Padding="6.5,1.5">
-                    <TextBlock x:Name="RepoText"
-                               FontSize="9.5"
-                               FontWeight="SemiBold"
-                               FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
-                </Border>
-
-                <Border x:Name="TagBadge"
-                        CornerRadius="8"
-                        Padding="5.5,1.5"
-                        Margin="3.5,0,0,0"
-                        BorderThickness="1"
-                        Visibility="Collapsed">
-                    <TextBlock x:Name="TagBadgeText"
-                               FontSize="9"
-                               FontWeight="Bold"
-                               MaxWidth="56"
-                               TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center"
-                               FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
-                </Border>
-            </StackPanel>
-
-            <!-- Task Name -->
-            <TextBlock x:Name="NameText"
-                       Grid.Row="1"
-                       TextAlignment="Center"
-                       VerticalAlignment="Center"
-                       TextWrapping="Wrap"
-                       TextTrimming="CharacterEllipsis"
-                       MaxHeight="40"
-                       FontSize="12"
-                       FontWeight="SemiBold"
-                       Foreground="#3B312B"
-                       LineHeight="16"
-                       FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
-
-            <!-- Elapsed / status micro badge -->
-            <Border x:Name="StatusPill"
-                    Grid.Row="2"
-                    HorizontalAlignment="Center"
-                    CornerRadius="7"
-                    Padding="6,1"
-                    Margin="0,3,0,1"
-                    Background="Transparent">
-                <TextBlock x:Name="MetaText"
-                           FontSize="10"
-                           FontWeight="Medium"
-                           Foreground="#87796B"
-                           FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
-            </Border>
-        </Grid>
-
-        <!-- Archiving transition state overlay -->
-        <StackPanel x:Name="ArchiveOverlay"
-                    VerticalAlignment="Center"
-                    HorizontalAlignment="Center"
-                    Visibility="Collapsed"
-                    IsHitTestVisible="False"
-                    RenderOptions.ClearTypeHint="Enabled">
-            <TextBlock x:Name="ArchiveIcon"
-                       Text="✓"
-                       FontSize="30"
-                       FontWeight="Bold"
-                       HorizontalAlignment="Center" />
-            <TextBlock x:Name="ArchiveLabel"
-                       Text="{DynamicResource Str_Status_Archived}"
-                       FontSize="11"
-                       FontWeight="SemiBold"
-                       HorizontalAlignment="Center"
-                       Margin="0,2,0,0"
-                       FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
-        </StackPanel>
     </Grid>
 </UserControl>

@@ -65,11 +65,11 @@ public sealed class TaskStore
 
             foreach (var item in doc.Archived)
             {
-                SanitizeLoadedItem(item);
                 if (item.IsActive)
                 {
                     item.Status = BubbleTaskStatus.Done;
                 }
+                SanitizeLoadedItem(item);
                 item.CompletedAt ??= item.UpdatedAt;
                 _archived.Add(item);
             }
@@ -181,7 +181,8 @@ public sealed class TaskStore
         var hasUrl = request.Url is not null;
         var normalizedUrl = string.IsNullOrWhiteSpace(request.Url) ? null : request.Url.Trim();
         var status = BubbleTaskStatus.Running;
-        if (!string.IsNullOrWhiteSpace(request.Status))
+        var hasStatus = !string.IsNullOrWhiteSpace(request.Status);
+        if (hasStatus)
         {
             if (!BubbleTaskStatusExtensions.TryParseApiString(request.Status, out status))
             {
@@ -207,6 +208,11 @@ public sealed class TaskStore
             if (activeIndex >= 0 || archivedIndex >= 0)
             {
                 var existing = activeIndex >= 0 ? _active[activeIndex] : _archived[archivedIndex];
+                // A suspend/resume or a refresh while suspended must not implicitly promote a queued/blocked task.
+                if (activeIndex >= 0 && !hasStatus && (existing.IsSuspended || request.IsSuspended.HasValue))
+                {
+                    status = existing.Status;
+                }
                 if (archivedIndex >= 0 && status.IsActive())
                 {
                     ResetForNewRun(existing, now);
@@ -224,6 +230,7 @@ public sealed class TaskStore
                 if (request.TtlSeconds.HasValue) existing.TtlSeconds = request.TtlSeconds.Value > 0 ? request.TtlSeconds.Value : null;
                 existing.UpdatedAt = now;
                 existing.LastHeartbeatAt = now;
+                ApplySuspension(existing, request.IsSuspended);
 
                 if (activeIndex >= 0 && status.IsTerminal())
                 {
@@ -271,6 +278,7 @@ public sealed class TaskStore
                     LastHeartbeatAt = now,
                     CompletedAt = status.IsTerminal() ? now : null
                 };
+                ApplySuspension(created, request.IsSuspended);
 
                 if (status.IsActive())
                 {
@@ -389,30 +397,23 @@ public sealed class TaskStore
 
             target.UpdatedAt = now;
             target.LastHeartbeatAt = now;
+            target.Status = parsedStatus ?? target.Status;
+            ApplySuspension(target, request.IsSuspended);
 
-            if (parsedStatus.HasValue)
+            if (activeIndex >= 0 && target.IsTerminal)
             {
-                target.Status = parsedStatus.Value;
-                if (activeIndex >= 0 && parsedStatus.Value.IsTerminal())
-                {
-                    target.CompletedAt = now;
-                    _active.RemoveAt(activeIndex);
-                    InsertArchivedLocked(target);
-                    snapshot = target.Clone();
-                    fireCompleted = new TaskTransitionEventArgs(snapshot, WasActive: true);
-                }
-                else if (archivedIndex >= 0 && parsedStatus.Value.IsActive())
-                {
-                    _archived.RemoveAt(archivedIndex);
-                    _active.Add(target);
-                    snapshot = target.Clone();
-                    fireAdded = true;
-                }
-                else
-                {
-                    snapshot = target.Clone();
-                    fireUpdated = true;
-                }
+                target.CompletedAt = now;
+                _active.RemoveAt(activeIndex);
+                InsertArchivedLocked(target);
+                snapshot = target.Clone();
+                fireCompleted = new TaskTransitionEventArgs(snapshot, WasActive: true);
+            }
+            else if (archivedIndex >= 0 && target.IsActive)
+            {
+                _archived.RemoveAt(archivedIndex);
+                _active.Add(target);
+                snapshot = target.Clone();
+                fireAdded = true;
             }
             else
             {
@@ -464,8 +465,8 @@ public sealed class TaskStore
             var target = activeIndex >= 0 ? _active[activeIndex] : _archived[archivedIndex];
             wasActive = activeIndex >= 0;
 
-            // A heartbeat, completion or restart can arrive after the watchdog released the lock.
-            if (observed is not null && (!wasActive || target.CreatedAt != observed.CreatedAt ||
+            // A heartbeat, suspension, completion or restart can arrive after the watchdog released the lock.
+            if (observed is not null && (!wasActive || target.IsSuspended || target.CreatedAt != observed.CreatedAt ||
                 target.LastHeartbeatAt != observed.LastHeartbeatAt || target.Pid != observed.Pid ||
                 target.TtlSeconds != observed.TtlSeconds))
             {
@@ -473,6 +474,7 @@ public sealed class TaskStore
             }
 
             target.Status = terminalStatus;
+            ApplySuspension(target, false);
             if (terminalStatus == BubbleTaskStatus.Done && target.Progress.HasValue)
             {
                 target.Progress = 100;
@@ -620,6 +622,8 @@ public sealed class TaskStore
         {
             foreach (var task in _active)
             {
+                if (task.IsSuspended) continue;
+
                 if (task.Pid is > 0)
                 {
                     var result = probe(task.Pid.Value);
@@ -686,11 +690,18 @@ public sealed class TaskStore
         }
     }
 
+    private static void ApplySuspension(TaskItem task, bool? requested)
+    {
+        task.IsSuspended = task.IsActive && (requested ?? task.IsSuspended);
+        task.SuspendedAt = task.IsSuspended ? task.SuspendedAt ?? task.UpdatedAt : null;
+    }
+
     // Reusing a completed ID starts a new run. Keep task metadata and bubble position.
     private static void ResetForNewRun(TaskItem task, DateTimeOffset now)
     {
         task.CreatedAt = now;
         task.CompletedAt = null;
+        ApplySuspension(task, false);
         task.Progress = null;
         task.Detail = null;
         task.Pid = null;
@@ -718,9 +729,9 @@ public sealed class TaskStore
     }
 
     // POST often repeats the same metadata. Compare effective values so it can batch like PATCH.
-    private static (string Repo, string Name, string Kind, string? Url, BubbleTaskStatus Status,
+    private static (string Repo, string Name, string Kind, string? Url, BubbleTaskStatus Status, bool IsSuspended,
         string? Detail, string? Source, int? Pid, int? TtlSeconds) GetMetadata(TaskItem task) =>
-        (task.Repo, task.Name, task.Kind, task.Url, task.Status,
+        (task.Repo, task.Name, task.Kind, task.Url, task.Status, task.IsSuspended,
          task.Detail, task.Source, task.Pid, task.TtlSeconds);
 
     private void PersistLocked(bool progressOnly = false)
@@ -801,5 +812,7 @@ public sealed class TaskStore
         {
             item.LastHeartbeatAt = item.UpdatedAt;
         }
+
+        ApplySuspension(item, null);
     }
 }

@@ -134,6 +134,33 @@ public sealed class PersistenceAndRecoveryTests
     }
 
     [TestMethod]
+    public void RestartRecovery_KeepsSuspensionAndSkipsPidCheckUntilResumed()
+    {
+        var clock = new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero);
+        var persistence = new PersistenceService(new DataPaths(_tempDir));
+        var store = new TaskStore(persistence, () => clock);
+        store.UpsertTask(new CreateOrUpsertTaskRequest { Id = "mr", Name = "MR !42", Status = "blocked", Pid = 42 });
+        clock = clock.AddHours(1);
+        var suspended = store.PatchTask("mr", new PatchTaskRequest { IsSuspended = true })!;
+        store.UpdateNormalizedPositions(new Dictionary<string, (double, double)> { ["mr"] = (0.75, 0.25) });
+        clock = clock.AddDays(3);
+        store.PatchTask("mr", new PatchTaskRequest { Detail = "Waiting" });
+
+        var recovered = new TaskStore(persistence, () => clock);
+        recovered.LoadFromDisk(probe: _ => new ProcessProbeResult(false, null));
+        var task = recovered.GetActiveById("mr");
+        Assert.IsNotNull(task);
+        Assert.IsTrue(task.IsSuspended);
+        Assert.AreEqual(suspended.UpdatedAt, task.SuspendedAt);
+        Assert.AreEqual(BubbleTaskStatus.Blocked, task.Status);
+        Assert.AreEqual(0.75, task.NormX);
+        Assert.AreEqual(0.25, task.NormY);
+
+        recovered.PatchTask("mr", new PatchTaskRequest { IsSuspended = false });
+        Assert.AreEqual(1, recovered.SweepStaleAndExitedTasks(_ => new ProcessProbeResult(false, null), false));
+    }
+
+    [TestMethod]
     public void WindowBoundsHelper_ClampsOffScreenSavedPositionBackIntoPrimaryWorkArea()
     {
         var primary = new ScreenRect(0, 0, 1920, 1040);

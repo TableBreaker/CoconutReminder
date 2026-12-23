@@ -23,6 +23,12 @@ public sealed class TaskItem
     [JsonPropertyName("status")]
     public BubbleTaskStatus Status { get; set; } = BubbleTaskStatus.Running;
 
+    [JsonPropertyName("isSuspended")]
+    public bool IsSuspended { get; set; }
+
+    [JsonPropertyName("suspendedAt")]
+    public DateTimeOffset? SuspendedAt { get; set; }
+
     [JsonPropertyName("progress")]
     public int? Progress { get; set; }
 
@@ -73,6 +79,8 @@ public sealed class TaskItem
         Kind = Kind,
         Url = Url,
         Status = Status,
+        IsSuspended = IsSuspended,
+        SuspendedAt = SuspendedAt,
         Progress = Progress,
         Detail = Detail,
         Source = Source,

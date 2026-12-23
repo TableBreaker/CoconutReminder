@@ -17,6 +17,7 @@ public partial class ManualTaskPanel : System.Windows.Controls.UserControl
         AddDetailBox.Clear();
         AddUrlBox.Clear();
         AddStatusCombo.SelectedIndex = 0;
+        AddSuspendedCheckBox.IsChecked = false;
         MoreOptions.IsExpanded = false;
         InputError.Visibility = Visibility.Collapsed;
         Visibility = Visibility.Visible;
@@ -82,6 +83,7 @@ public partial class ManualTaskPanel : System.Windows.Controls.UserControl
             Url = url.Length == 0 ? null : url,
             Detail = string.IsNullOrWhiteSpace(AddDetailBox.Text) ? null : AddDetailBox.Text.Trim(),
             Status = (AddStatusCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string,
+            IsSuspended = AddSuspendedCheckBox.IsChecked == true,
             Source = "manual"
         });
         Close();

@@ -5,11 +5,16 @@
     Reuse the existing EXE of the same version and refresh bundled docs/scripts and the ZIP without rebuilding or stopping the app.
 .PARAMETER StopRunning
     Stop running instances at the target EXE path before rebuilding. Cannot be combined with -PackageOnly.
+.PARAMETER OutputDirectory
+    Parent folder for the versioned package and ZIP. Defaults to publish in the repository root.
+    Relative paths are resolved from the current working directory.
 #>
 [CmdletBinding()]
 param(
     [switch]$StopRunning,
-    [switch]$PackageOnly
+    [switch]$PackageOnly,
+    [ValidateNotNullOrEmpty()]
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,7 +26,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\CoconutReminder\CoconutReminder.csproj'
 $version = ([xml](Get-Content -LiteralPath $project -Raw -Encoding UTF8)).Project.PropertyGroup.Version
 $name = "CoconutReminder-v$version-win-x64"
-$publishDir = Join-Path $root 'publish'
+$publishDir = if ($PSBoundParameters.ContainsKey('OutputDirectory')) {
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+} else {
+    Join-Path $root 'publish'
+}
 $package = Join-Path $publishDir $name
 $exe = Join-Path $package 'CoconutReminder.exe'
 $zipPath = Join-Path $publishDir "$name.zip"
@@ -31,6 +40,7 @@ $files = [ordered]@{
     'CoconutReminder.exe' = $exe
     'README.md' = (Join-Path $root 'README.md')
     'README.zh-CN.md' = (Join-Path $root 'README.zh-CN.md')
+    'THIRD-PARTY-NOTICES.md' = (Join-Path $root 'THIRD-PARTY-NOTICES.md')
     'docs/screenshots/board.png' = (Join-Path $root 'docs\screenshots\board.png')
     'docs/screenshots/new-task.png' = (Join-Path $root 'docs\screenshots\new-task.png')
     'docs/screenshots/archive.png' = (Join-Path $root 'docs\screenshots\archive.png')
