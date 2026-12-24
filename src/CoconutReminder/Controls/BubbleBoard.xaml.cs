@@ -428,9 +428,13 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
             HoverTagBadge.Visibility = Visibility.Collapsed;
         }
 
-        HoverStatusText.Text = item.Progress.HasValue && item.Status == BubbleTaskStatus.Running
-            ? $"{item.Status.ToDisplayLabel()} {item.Progress.Value}%"
-            : item.Status.ToDisplayLabel();
+        HoverAgentLine.Bind(item.Agent, theme, expanded: true);
+        HoverMetaText.Visibility = item.Agent is null ? Visibility.Visible : Visibility.Collapsed;
+        HoverStatusText.Text = item.Agent is { } agent && !string.IsNullOrWhiteSpace(agent.Model)
+            ? AgentBadge.HarnessName(agent.Harness)
+            : item.Progress.HasValue && item.Status == BubbleTaskStatus.Running
+                ? $"{item.Status.ToDisplayLabel()} {item.Progress.Value}%"
+                : item.Status.ToDisplayLabel();
 
         HoverSuspendButton.Content = L.Get(item.IsSuspended ? "Str_Hover_Resume" : "Str_Hover_Suspend");
         RefreshHoverElapsed(item, DateTimeOffset.UtcNow);

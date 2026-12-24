@@ -3,6 +3,8 @@ using CoconutReminder.Services;
 
 namespace CoconutReminder.Models;
 
+internal sealed record AgentInfo(string Harness, string? Model = null, string? Effort = null);
+
 public sealed class TaskItem
 {
     [JsonPropertyName("id")]
@@ -37,6 +39,10 @@ public sealed class TaskItem
 
     [JsonPropertyName("source")]
     public string? Source { get; set; }
+
+    // Only live session bubbles have a harness. A manual task's source is just a label.
+    [JsonIgnore]
+    internal AgentInfo? Agent { get; set; }
 
     [JsonPropertyName("pid")]
     public int? Pid { get; set; }
@@ -84,6 +90,7 @@ public sealed class TaskItem
         Progress = Progress,
         Detail = Detail,
         Source = Source,
+        Agent = Agent,
         Pid = Pid,
         TtlSeconds = TtlSeconds,
         NormX = NormX,

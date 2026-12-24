@@ -11,7 +11,8 @@ internal interface IAgentSource
 
 internal enum AgentState { Working, Waiting, Done }
 internal sealed record AgentSession(string Key, string? Repo, string Agent, string? Title, AgentState State,
-    string? WorkingDirectory = null, string? SourceHandle = null, long SourceTimestamp = 0);
+    string? WorkingDirectory = null, string? SourceHandle = null, long SourceTimestamp = 0,
+    string? Model = null, string? Effort = null);
 
 // Only the board sees these transient items. They never enter TaskStore or its archive.
 internal sealed class AgentSessions
@@ -36,8 +37,8 @@ internal sealed class AgentSessions
                 var byPath = RepoNormalizer.Normalize(path, repos);
                 if (repos.Any(r => r.Key.Equals(byPath, StringComparison.OrdinalIgnoreCase))) repo = byPath;
             }
-            var name = string.IsNullOrWhiteSpace(session.Title)
-                ? session.Agent : $"{session.Agent} · {session.Title}";
+            var name = string.IsNullOrWhiteSpace(session.Title) ? session.Agent : session.Title.Trim();
+            var info = new AgentInfo(session.Agent, session.Model, session.Effort);
             var status = session.State == AgentState.Waiting
                 ? BubbleTaskStatus.Blocked : BubbleTaskStatus.Running;
 
@@ -46,7 +47,7 @@ internal sealed class AgentSessions
                 item = new TaskItem { Id = $"agent_{Guid.NewGuid():N}" };
                 _active.Add(session.Key, item);
             }
-            else if (item.Repo == repo && item.Name == name && item.Status == status)
+            else if (item.Repo == repo && item.Name == name && item.Status == status && item.Agent == info)
             {
                 continue;
             }
@@ -54,6 +55,7 @@ internal sealed class AgentSessions
             item.Repo = repo;
             item.Name = name;
             item.Source = session.Agent;
+            item.Agent = info;
             item.Status = status;
             item.UpdatedAt = DateTimeOffset.UtcNow;
             changed = true;

@@ -8,7 +8,9 @@ CoconutReminder shows local Orca sessions and personal tasks as bubbles on your 
 
 | Task board | Add a task | Archive |
 | :---: | :---: | :---: |
-| [![Task bubbles from several projects](docs/screenshots/en/board.png)](docs/screenshots/en/board.png) | [![Adding a tag, notes, and a link to a task](docs/screenshots/en/new-task.png)](docs/screenshots/en/new-task.png) | [![Elapsed times and results for archived tasks](docs/screenshots/en/archive.png)](docs/screenshots/en/archive.png) |
+| [![Session bubbles with agent icons, model names, reasoning effort, and hover details](docs/screenshots/en/board.png)](docs/screenshots/en/board.png) | [![Adding a tag, notes, and a link to a task](docs/screenshots/en/new-task.png)](docs/screenshots/en/new-task.png) | [![Elapsed times and results for archived tasks](docs/screenshots/en/archive.png)](docs/screenshots/en/archive.png) |
+
+Screenshots use sample data. Click an image to enlarge it.
 
 ## Quick start
 
@@ -21,7 +23,8 @@ Extract the Windows x64 ZIP and double-click `CoconutReminder.exe`. You can mana
 
 ## Using the board
 
-- **Follow sessions.** Each active session has a bubble showing the project, agent, and title. A dashed ring means the agent is waiting. Hover for details and elapsed time. When the turn ends, the bubble disappears without an archive entry.
+- **Follow sessions.** Each bubble shows the project and title. When available, the model and reasoning effort appear beside the agent icon. Smaller bubbles show just the icon or hide the row to keep the title readable. Hover for details.
+- **Spot waiting sessions.** A dashed ring means the agent is waiting. The same bubble stays in place when work resumes and disappears without an archive entry when the turn ends.
 - **Add a task.** Click **+** in the top bar, type a name, and press Enter. Open **More Options** to add a tag, notes, or a link.
 - **Manage personal tasks.** Hover over a bubble to suspend, resume, complete, or mark the task as failed. Click **Archived** at the bottom to search past tasks.
 - **Organize the board.** Click a project name to filter the board. Drag bubbles to rearrange them. Customize project colors and tags in **Settings**.

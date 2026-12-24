@@ -66,7 +66,8 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         // A heartbeat or progress report should not replace brushes, reset the glow,
         // or rebuild an unchanged arc. Settings changes call RefreshVisual directly.
         if (previous.Id.Length == 0 || previous.Id != item.Id || previous.Repo != item.Repo ||
-            previous.Kind != item.Kind || previous.Status != item.Status || previous.IsSuspended != item.IsSuspended)
+            previous.Kind != item.Kind || previous.Status != item.Status || previous.IsSuspended != item.IsSuspended ||
+            previous.Agent != item.Agent)
         {
             ApplyVisualState();
             return;
@@ -121,7 +122,20 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         NameText.FontSize = clamped < 105 ? 11 : 12;
         RepoText.FontSize = clamped < 105 ? 9 : 10;
         MetaText.FontSize = clamped < 105 ? 9 : 10;
+        UpdateTitleLayout();
         UpdateProgressArcGeometry(force: true);
+    }
+
+    private void UpdateTitleLayout()
+    {
+        bool agent = TaskData.Agent is not null;
+        bool tiny = agent && Diameter < 90;
+        TitleArea.Margin = agent ? new Thickness(-4, 0, -4, 0) : new Thickness(0);
+        RepoText.MaxWidth = agent ? Math.Max(28, Diameter * 0.62 - 9) : double.PositiveInfinity;
+        NameText.LineStackingStrategy = agent ? LineStackingStrategy.BlockLineHeight : LineStackingStrategy.MaxHeight;
+        NameText.LineHeight = agent && Diameter < 105 ? 15 : 16;
+        NameText.MaxHeight = agent ? NameText.LineHeight * (tiny ? 1 : 2) : 40;
+        NameText.TextWrapping = tiny ? TextWrapping.NoWrap : TextWrapping.Wrap;
     }
 
     public void SetPosition(
@@ -307,6 +321,8 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
         RepoText.Foreground = textBrush;
         RepoBadge.Background = theme.CreateBadgeBgBrush();
         NameText.Text = TaskData.Name;
+        UpdateTitleLayout();
+        AgentLine.Bind(TaskData.Agent, theme);
 
         BubbleBody.Fill = BuildThreeStopGlassBrush(theme.GradientTopColor, theme.GradientMidColor, theme.GradientEdgeColor);
         BubbleBody.Stroke = theme.CreateSoftBorderBrush();

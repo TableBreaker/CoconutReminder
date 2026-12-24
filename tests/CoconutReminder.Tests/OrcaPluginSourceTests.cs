@@ -53,6 +53,35 @@ public sealed class OrcaPluginSourceTests
     }
 
     [TestMethod]
+    public async Task Metadata_ComesFromLocalOptionsAndRefreshesOnTheNextTurn()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var name = $"coconut-test-{Guid.NewGuid():N}";
+        int reads = 0;
+        var source = new OrcaPluginSource(name, _ => Task.FromResult<IReadOnlyList<AgentSession>>([Chat]),
+            session => ++reads == 1 ? session with { Model = "gpt-5.4", Effort = "high" } : session);
+        await using var batches = source.WatchAsync(stop.Token).GetAsyncEnumerator();
+        Assert.IsTrue(await batches.MoveNextAsync());
+        Assert.AreEqual("gpt-5.4", batches.Current.Single().Model);
+
+        using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        var listening = batches.MoveNextAsync().AsTask();
+        await client.ConnectAsync(stop.Token);
+        var messages = """
+            {"paneKey":"pane-1","state":"working","receivedAt":1}
+            {"paneKey":"pane-1","state":"done","receivedAt":2}
+            {"paneKey":"pane-1","state":"working","receivedAt":3,"model":"untrusted"}
+            """;
+        await client.WriteAsync(Encoding.UTF8.GetBytes(messages + "\n"), stop.Token);
+        Assert.IsTrue(await listening);
+        Assert.AreEqual(AgentState.Done, batches.Current.Single().State);
+        Assert.AreEqual(1, reads);
+        Assert.IsTrue(await batches.MoveNextAsync());
+        Assert.AreEqual(Chat with { SourceTimestamp = 3 }, batches.Current.Single());
+        Assert.AreEqual(2, reads);
+    }
+
+    [TestMethod]
     public async Task NewPaneAndReconnect_DiscoverMetadataFromLocalSnapshotOnly()
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));

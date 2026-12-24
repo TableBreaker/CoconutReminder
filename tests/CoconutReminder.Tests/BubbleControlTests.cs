@@ -388,6 +388,87 @@ public sealed class BubbleControlTests
     }
 
     [STATestMethod]
+    public void AgentBadge_ShrinksToAnIconThenYieldsToTheTitleAndGrowsBack()
+    {
+        var bubble = new BubbleControl();
+        var item = new TaskItem { Id = "chat", Name = "Review", Agent = new("codex", "gpt-5.4", "xhigh") };
+        bubble.BindTask(item);
+        var badge = (AgentBadge)bubble.FindName("AgentLine");
+        var model = (TextBlock)badge.FindName("ModelText");
+        var icon = (Image)badge.FindName("Logo");
+        var effort = (Border)badge.FindName("EffortBadge");
+        var row = (Grid)badge.FindName("Row");
+        void Resize(double size)
+        {
+            bubble.SetDiameter(size);
+            bubble.Measure(new Size(size, size));
+            bubble.Arrange(new Rect(0, 0, size, size));
+            bubble.UpdateLayout();
+        }
+
+        Resize(136);
+        Assert.AreEqual("GPT-5.4", model.Text);
+        Assert.AreEqual(Visibility.Visible, effort.Visibility);
+        Assert.IsNotNull(icon.Source);
+        Assert.IsTrue(icon.ActualHeight > 0);
+        Resize(92);
+        Assert.AreEqual(Visibility.Visible, row.Visibility);
+        Assert.AreEqual(Visibility.Collapsed, model.Visibility);
+        Assert.AreEqual(Visibility.Collapsed, effort.Visibility);
+        item.Name = "Review a deliberately long two-line title";
+        bubble.BindTask(item);
+        Resize(92);
+        Assert.AreEqual(Visibility.Collapsed, row.Visibility);
+        item.Name = "Review";
+        bubble.BindTask(item);
+        Resize(76);
+        Assert.AreEqual(Visibility.Collapsed, row.Visibility);
+        Resize(136);
+        Assert.AreEqual(Visibility.Visible, row.Visibility);
+        Assert.AreEqual(Visibility.Visible, model.Visibility);
+
+        item.Agent = new("grok");
+        bubble.BindTask(item);
+        Resize(136);
+        Assert.AreEqual("Grok", model.Text);
+        Assert.AreEqual(Visibility.Collapsed, effort.Visibility);
+        item.Agent = new("future-cli", "Test Model");
+        bubble.BindTask(item);
+        Resize(136);
+        Assert.AreEqual(Visibility.Collapsed, icon.Visibility);
+        StringAssert.Contains(model.Text, "future-cli");
+        item.Agent = null;
+        item.Source = "codex";
+        bubble.BindTask(item);
+        Assert.AreEqual(Visibility.Collapsed, badge.Visibility);
+    }
+
+    [STATestMethod]
+    public void AgentBadge_HoverKeepsFullModelAndEffortWhenTheBubbleIsSmall()
+    {
+        WithBoard((board, _, repos) =>
+        {
+            var agents = new AgentSessions();
+            board.AgentTasks = agents.Active;
+            var chat = new AgentSession("one", "demo", "agy", "Review", AgentState.Working,
+                Model: "gemini-3.1-pro", Effort: "medium");
+            agents.Apply([chat], repos.GetRepos());
+            board.Sync("all");
+            var bubble = (BubbleControl)((Canvas)board.FindName("BubbleCanvas")).Children[0];
+            bubble.SetDiameter(92);
+            bubble.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+            var hover = (AgentBadge)board.FindName("HoverAgentLine");
+            Assert.AreEqual(Visibility.Visible, hover.Visibility);
+            Assert.AreEqual("Antigravity", ((TextBlock)board.FindName("HoverStatusText")).Text);
+            Assert.IsNotNull(((Image)hover.FindName("Logo")).Source);
+            Assert.AreEqual("Gemini 3.1 Pro", ((TextBlock)hover.FindName("ModelText")).Text);
+            Assert.AreEqual("medium", ((Border)hover.FindName("EffortBadge")).ToolTip);
+            Assert.AreEqual(Visibility.Collapsed, ((TextBlock)board.FindName("HoverMetaText")).Visibility);
+        });
+    }
+
+    [STATestMethod]
     public void AgentBubbles_AreReadOnlyAndShareProjectFiltersWithManualTasks()
     {
         WithBoard((board, store, repos) =>

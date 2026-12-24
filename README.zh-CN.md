@@ -8,7 +8,9 @@ CoconutReminder 把本机 Orca 会话和手动任务显示为 Windows 桌面上�
 
 | 任务看板 | 添加任务 | 归档记录 |
 | :---: | :---: | :---: |
-| [![不同项目的任务气泡](docs/screenshots/board.png)](docs/screenshots/board.png) | [![为任务填写标签、说明和链接](docs/screenshots/new-task.png)](docs/screenshots/new-task.png) | [![查看已归档任务的耗时和结果](docs/screenshots/archive.png)](docs/screenshots/archive.png) |
+| [![会话气泡中的 Agent 图标、模型、推理强度和悬停详情](docs/screenshots/board.png)](docs/screenshots/board.png) | [![为任务填写标签、说明和链接](docs/screenshots/new-task.png)](docs/screenshots/new-task.png) | [![查看已归档任务的耗时和结果](docs/screenshots/archive.png)](docs/screenshots/archive.png) |
+
+截图使用示例数据，点击可查看大图。
 
 ## 快速开始
 
@@ -21,7 +23,8 @@ CoconutReminder 把本机 Orca 会话和手动任务显示为 Windows 桌面上�
 
 ## 使用看板
 
-- **查看会话**　每个活跃会话对应一个气泡，显示项目、Agent 和标题。虚线环表示等待，鼠标悬停可查看详情和时长。本轮结束后气泡自动收起，不计入归档。
+- **查看会话**　每个气泡显示项目和标题。Orca 提供模型和推理强度时，气泡会把它们列在 Agent 图标旁。空间不足时只保留图标或隐藏这一行，悬停可查看详情。
+- **识别等待**　虚线环表示会话正在等待。恢复工作后沿用原气泡，本轮结束自动收起，不计入归档。
 - **添加任务**　点击顶栏的 **＋**，输入名称后按回车。展开「更多选项」可添加标签、说明和链接。
 - **管理手动任务**　悬停在气泡上可挂起、恢复、完成归档或标记失败。点击底部「已归档」搜索历史记录。
 - **整理看板**　点击项目名筛选，拖动气泡调整位置。在「配置管理」里可以设置项目颜色和标签。

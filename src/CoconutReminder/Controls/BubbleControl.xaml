@@ -1,6 +1,7 @@
 <UserControl x:Class="CoconutReminder.Controls.BubbleControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CoconutReminder.Controls"
              Width="132"
              Height="132"
              Cursor="Hand"
@@ -109,6 +110,7 @@
                             CornerRadius="8"
                             Padding="6.5,1.5">
                         <TextBlock x:Name="RepoText"
+                                   TextTrimming="CharacterEllipsis"
                                    FontSize="9.5"
                                    FontWeight="SemiBold"
                                    FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
@@ -130,19 +132,23 @@
                     </Border>
                 </StackPanel>
 
-                <!-- Task Name -->
-                <TextBlock x:Name="NameText"
-                           Grid.Row="1"
-                           TextAlignment="Center"
-                           VerticalAlignment="Center"
-                           TextWrapping="Wrap"
-                           TextTrimming="CharacterEllipsis"
-                           MaxHeight="40"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           Foreground="#3B312B"
-                           LineHeight="16"
-                           FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+                <Grid x:Name="TitleArea" Grid.Row="1" VerticalAlignment="Center">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="NameText"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis"
+                               MaxHeight="40"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#3B312B"
+                               LineHeight="16"
+                               FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+                    <local:AgentBadge x:Name="AgentLine" Grid.Row="1" HorizontalAlignment="Center" />
+                </Grid>
 
                 <!-- Elapsed / status micro badge -->
                 <Border x:Name="StatusPill"

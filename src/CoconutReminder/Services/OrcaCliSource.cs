@@ -7,6 +7,8 @@ namespace CoconutReminder.Services;
 
 internal static class OrcaCliSource
 {
+    internal const string LocalKeyPrefix = "orca:local:";
+
     // Only for discovery. The plugin event has no reliable native-chat title or Orca session ID.
     internal static Task<IReadOnlyList<AgentSession>> SnapshotAsync(CancellationToken token) =>
         Task.Run(() => ReadAsync(new ProcessStartInfo("orca.exe", "agent list --environment local --json"), token), token);
@@ -51,7 +53,8 @@ internal static class OrcaCliSource
     private sealed record Response(bool Ok, Result? Result);
     private sealed record Result(Row?[]? Agents);
     private sealed record Row(string? HostId, string? OrcaSessionId, string? Repo, string? Workspace,
-        string? Agent, string? Title, string? State, string? WorktreeId, string? PaneKey, long? UpdatedAt);
+        string? Agent, string? Title, string? State, string? WorktreeId, string? PaneKey, long? UpdatedAt,
+        string? Model, string? Effort, string? ReasoningEffort);
 
     internal static AgentState? ParseState(string? state) => state switch
     {
@@ -77,9 +80,9 @@ internal static class OrcaCliSource
             var repo = string.IsNullOrWhiteSpace(row.Repo) ? row.Workspace : row.Repo;
             // Local worktrees can have an "<id>::<absolute path>" key. Folder IDs may be opaque.
             var path = row.WorktreeId?.Split("::", 2)[^1];
-            sessions.Add(new AgentSession($"orca:{row.HostId}:{row.OrcaSessionId}", repo,
+            sessions.Add(new AgentSession(LocalKeyPrefix + row.OrcaSessionId, repo,
                 agent, row.Title?.Trim(), state.Value, path != null && Path.IsPathFullyQualified(path) ? path : null,
-                row.PaneKey, row.UpdatedAt ?? 0));
+                row.PaneKey, row.UpdatedAt ?? 0, row.Model, row.Effort ?? row.ReasoningEffort));
         }
         return sessions;
     }
