@@ -3,7 +3,6 @@
     CoconutReminder local task hub CLI (one-line wrapper for the local HTTP API).
 .EXAMPLE
     .\scripts\taskhub.ps1 health
-    .\scripts\taskhub.ps1 start web-app "Build frontend bundle" -Id build-1 -Progress 15 -Detail "Installing dependencies"
     .\scripts\taskhub.ps1 update build-1 -Progress 80 -Detail "Minifying assets"
     .\scripts\taskhub.ps1 suspend build-1
     .\scripts\taskhub.ps1 resume build-1
@@ -14,7 +13,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('start', 'update', 'suspend', 'resume', 'done', 'fail', 'cancel', 'list', 'health', 'clear-archive')]
+    [ValidateSet('update', 'suspend', 'resume', 'done', 'fail', 'cancel', 'list', 'health', 'clear-archive')]
     [string]$Command,
 
     [Parameter(Position = 1)]
@@ -79,32 +78,6 @@ function Invoke-Api {
 switch ($Command) {
     'health' {
         $res = Invoke-Api -Method 'GET' -Path '/api/health'
-        if ($Json) { $res | ConvertTo-Json -Depth 6 } else { $res }
-    }
-
-    'start' {
-        $resolvedRepo = if (-not [string]::IsNullOrWhiteSpace($Repo)) { $Repo } else { $Arg1 }
-        $resolvedName = if (-not [string]::IsNullOrWhiteSpace($Name)) { $Name } else { $Arg2 }
-
-        if ([string]::IsNullOrWhiteSpace($resolvedRepo) -or [string]::IsNullOrWhiteSpace($resolvedName)) {
-            throw "Usage: taskhub start <repo> <name> [-Id <id>] [-Status running|queued|blocked] [-Progress 0..100] [-Detail <text>]"
-        }
-
-        $payload = @{
-            repo   = $resolvedRepo
-            name   = $resolvedName
-            source = $Source
-        }
-        if (-not [string]::IsNullOrWhiteSpace($Id)) { $payload.id = $Id }
-        if (-not [string]::IsNullOrWhiteSpace($Kind)) { $payload.kind = $Kind }
-        if ($PSBoundParameters.ContainsKey('Url')) { $payload.url = $Url }
-        if (-not [string]::IsNullOrWhiteSpace($Status)) { $payload.status = $Status }
-        if ($null -ne $Progress) { $payload.progress = [int]$Progress }
-        if ($PSBoundParameters.ContainsKey('Detail')) { $payload.detail = $Detail }
-        if ($null -ne $ProcessId) { $payload.pid = [int]$ProcessId }
-        if ($null -ne $TtlSeconds) { $payload.ttlSeconds = [int]$TtlSeconds }
-
-        $res = Invoke-Api -Method 'POST' -Path '/api/tasks' -Body $payload
         if ($Json) { $res | ConvertTo-Json -Depth 6 } else { $res }
     }
 

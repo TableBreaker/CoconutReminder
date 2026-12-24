@@ -172,7 +172,7 @@
                                 Visibility="Collapsed"
                                 Click="HoverOpenUrlButton_Click" />
 
-                        <Grid Grid.Row="2">
+                        <Grid x:Name="HoverActions" Grid.Row="2">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="62" />
                                 <ColumnDefinition Width="6" />

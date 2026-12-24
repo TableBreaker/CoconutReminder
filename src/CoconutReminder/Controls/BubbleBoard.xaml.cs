@@ -38,6 +38,9 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     public event Action? AddRequested;
     public event Action? DragRequested;
+    internal IReadOnlyCollection<TaskItem> AgentTasks { get; set; } = [];
+
+    internal IEnumerable<TaskItem> ActiveTasks() => _store.GetTasks("active").Concat(AgentTasks);
 
     public BubbleBoard()
     {
@@ -69,7 +72,7 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
     {
         if (selectedRepo != _selectedRepo) CancelAim();
         _selectedRepo = selectedRepo;
-        var tasks = _store.GetTasks("active", selectedRepo);
+        var tasks = ActiveTasks().Where(t => MatchesSelectedRepo(t.Repo)).ToList();
         var visible = tasks.Select(t => t.Id).ToHashSet();
         for (int i = _physics.Bodies.Count - 1; i >= 0; i--)
         {
@@ -404,6 +407,8 @@ public partial class BubbleBoard : System.Windows.Controls.UserControl
 
     private void PopulateHoverCard(TaskItem item)
     {
+        HoverActions.Visibility = AgentTasks.Any(t => t.Id == item.Id)
+            ? Visibility.Collapsed : Visibility.Visible;
         var theme = _repoStore.ResolveTheme(item.Repo);
         HoverRepoBadge.Background = theme.CreateBadgeBgBrush();
         HoverRepoText.Text = theme.DisplayName;

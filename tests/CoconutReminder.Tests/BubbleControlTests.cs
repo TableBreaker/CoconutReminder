@@ -387,6 +387,42 @@ public sealed class BubbleControlTests
         });
     }
 
+    [STATestMethod]
+    public void AgentBubbles_AreReadOnlyAndShareProjectFiltersWithManualTasks()
+    {
+        WithBoard((board, store, repos) =>
+        {
+            store.UpsertTask(new() { Id = "a", Repo = "other", Name = "Manual" });
+            repos.UpsertRepo(new() { Key = "client", Aliases = ["frontend"], Color = "#778899" });
+            var agents = new AgentSessions();
+            board.AgentTasks = agents.Active;
+            var a = new AgentSession("a", "frontend", "codex", "Review", AgentState.Working);
+            var b = a with { Key = "b", State = AgentState.Waiting };
+            agents.Apply([a, b], repos.GetRepos());
+            board.Sync("all");
+            var canvas = (Canvas)board.FindName("BubbleCanvas");
+            Assert.AreEqual(3, canvas.Children.Count);
+            var filters = ProjectFilters.Build([], board.ActiveTasks(), "client");
+            Assert.AreEqual(2, filters.Counts["client"]);
+            board.Sync("client");
+            var bubbles = canvas.Children.OfType<BubbleControl>().ToArray();
+            Assert.AreEqual(2, bubbles.Length);
+            var running = bubbles.Single(x => x.TaskData.Status == BubbleTaskStatus.Running);
+            running.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+            Assert.AreEqual(Visibility.Collapsed, ((Grid)board.FindName("HoverActions")).Visibility);
+            agents.Apply([a with { State = AgentState.Waiting }, b with { State = AgentState.Done }], repos.GetRepos());
+            board.Sync("client");
+            Assert.AreSame(running, canvas.Children.OfType<BubbleControl>().Single());
+            Assert.AreEqual(BubbleTaskStatus.Blocked, running.TaskData.Status);
+            agents.Apply([a with { State = AgentState.Done }], repos.GetRepos());
+            board.Sync("all");
+            Assert.AreEqual("a", canvas.Children.OfType<BubbleControl>().Single().TaskId);
+            Assert.AreEqual((1, 0), store.GetCounts());
+            Assert.AreEqual("Manual", store.GetTasks().Single().Name);
+        });
+    }
+
     private static void WithBoard(Action<BubbleBoard, TaskStore, RepoStore> test)
     {
         var directory = Directory.CreateTempSubdirectory("CoconutBoard_");

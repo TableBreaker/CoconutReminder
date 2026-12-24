@@ -51,7 +51,23 @@ public sealed class LocalApiServerTests
     }
 
     [TestMethod]
-    public async Task FullApiLifecycle_HealthUpsertPatchCompleteFilterAndClear()
+    public async Task TaskRegistrationAndArchiveReactivation_AreNotExposedOverHttp()
+    {
+        var registration = await _client.PostAsJsonAsync("/api/tasks", new { id = "new", name = "New", source = "agent" });
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, registration.StatusCode);
+        var anonymous = await _client.PostAsJsonAsync("/api/tasks", new { name = "New" });
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, anonymous.StatusCode);
+        Assert.AreEqual((0, 0), _store.GetCounts());
+
+        _store.UpsertTask(new() { Id = "old", Name = "Archived", Status = "done" });
+        var restart = await _client.PatchAsJsonAsync("/api/tasks/old", new { status = "running", name = "New" });
+        Assert.AreEqual(HttpStatusCode.BadRequest, restart.StatusCode);
+        Assert.AreEqual((0, 1), _store.GetCounts());
+        Assert.AreEqual("Archived", _store.GetById("old")!.Name);
+    }
+
+    [TestMethod]
+    public async Task ExistingTasks_HealthPatchCompleteFilterAndClear()
     {
         // 1. Health check
         var health = await _client.GetFromJsonAsync<HealthResponse>("/api/health", JsonOpts);
@@ -79,67 +95,20 @@ public sealed class LocalApiServerTests
             pinned = true
         });
 
-        // 2. Register tasks across configured paths, subpaths, and unconfigured zero-config paths
-        var t1Resp = await _client.PostAsJsonAsync("/api/tasks", new
+        // 2. The board creates tasks locally.
+        _store.UpsertTask(new()
         {
-            id = "task-web",
-            repo = @"D:\workspace\web-app\src",
-            name = "构建前端生产包",
-            progress = 20,
-            detail = "Vite build step 1",
-            source = "ci-script"
+            Id = "task-web", Repo = @"D:\workspace\web-app\src", Name = "构建前端生产包", Progress = 45
         });
-        Assert.AreEqual(HttpStatusCode.OK, t1Resp.StatusCode);
-        var t1 = await t1Resp.Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
-        Assert.IsNotNull(t1);
-        Assert.AreEqual("web-app", t1.Repo);
-        Assert.AreEqual(BubbleTaskStatus.Running, t1.Status);
-        Assert.AreEqual(20, t1.Progress);
-
-        // Idempotent upsert on same id
-        var t1UpsertResp = await _client.PostAsJsonAsync("/api/tasks", new
+        _store.UpsertTask(new()
         {
-            id = "task-web",
-            repo = "frontend",
-            name = "构建前端生产包 v2",
-            progress = 45
+            Id = "task-api", Repo = @"D:\workspace\api-server", Name = "执行数据库迁移", Status = "queued"
         });
-        Assert.AreEqual(HttpStatusCode.OK, t1UpsertResp.StatusCode);
-        var t1Upserted = await t1UpsertResp.Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
-        Assert.IsNotNull(t1Upserted);
-        Assert.AreEqual("web-app", t1Upserted.Repo);
-        Assert.AreEqual("构建前端生产包 v2", t1Upserted.Name);
-        Assert.AreEqual(45, t1Upserted.Progress);
-
-        var t2 = await (await _client.PostAsJsonAsync("/api/tasks", new
+        _store.UpsertTask(new()
         {
-            id = "task-api",
-            repo = @"D:\workspace\api-server",
-            name = "执行数据库迁移",
-            status = "queued"
-        })).Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
-        Assert.AreEqual("api-server", t2!.Repo);
-        Assert.AreEqual(BubbleTaskStatus.Queued, t2.Status);
-
-        // Zero-config unconfigured path extracts leaf folder name
-        var t3 = await (await _client.PostAsJsonAsync("/api/tasks", new
-        {
-            id = "task-mobile",
-            repo = @"D:\code\mobile-app\",
-            name = "打包移动端测试版",
-            status = "blocked",
-            detail = "等待签名证书"
-        })).Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
-        Assert.AreEqual("mobile-app", t3!.Repo);
-        Assert.AreEqual(BubbleTaskStatus.Blocked, t3.Status);
-
-        var t4 = await (await _client.PostAsJsonAsync("/api/tasks", new
-        {
-            id = "task-docs",
-            repo = "docs",
-            name = "生成文档站点"
-        })).Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
-        Assert.AreEqual("docs", t4!.Repo);
+            Id = "task-mobile", Repo = @"D:\code\mobile-app\", Name = "打包移动端测试版", Status = "blocked"
+        });
+        _store.UpsertTask(new() { Id = "task-docs", Repo = "docs", Name = "生成文档站点" });
 
         // 3. GET single task
         var fetched = await _client.GetFromJsonAsync<TaskItem>("/api/tasks/task-web", JsonOpts);
@@ -213,13 +182,12 @@ public sealed class LocalApiServerTests
     public async Task SuspendedTask_StaysActiveAndCanBeResumedOrCompleted()
     {
         const string path = "/api/tasks/mr-42";
-        var response = await _client.PostAsJsonAsync("/api/tasks", new
+        var created = _store.UpsertTask(new()
         {
-            id = "mr-42", name = "MR !42", kind = "mr", status = "blocked", isSuspended = true
+            Id = "mr-42", Name = "MR !42", Kind = "mr", Status = "blocked", IsSuspended = true
         });
-        var created = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.IsTrue(created.GetProperty("isSuspended").GetBoolean());
-        var started = created.GetProperty("suspendedAt").GetDateTimeOffset();
+        Assert.IsTrue(created.IsSuspended);
+        var started = created.SuspendedAt;
 
         await _client.PatchAsJsonAsync(path, new { progress = 80, status = "running" });
         var active = await _client.GetFromJsonAsync<TaskListResponse>("/api/tasks?state=active&kind=mr", JsonOpts);
@@ -244,37 +212,14 @@ public sealed class LocalApiServerTests
     }
 
     [TestMethod]
-    public async Task MrMergeKindAndUrl_UpsertPatchAndQueryFilter()
+    public async Task MrMergeKindAndUrl_PatchAndQueryFilter()
     {
         var mrUrl = "https://example.com/org/web-app/-/merge_requests/42";
-
-        // Register an MR merge task using alias "merge-mr"
-        var createResp = await _client.PostAsJsonAsync("/api/tasks", new
+        _store.UpsertTask(new()
         {
-            id = "mr-42",
-            repo = "web-app",
-            name = "合并 MR !42 到 main",
-            kind = "merge-mr",
-            progress = 15,
-            detail = "预检中",
-            source = "agent"
+            Id = "mr-42", Repo = "web-app", Name = "合并 MR !42 到 main", Kind = "merge-mr", Progress = 15
         });
-        Assert.AreEqual(HttpStatusCode.OK, createResp.StatusCode);
-        var mrTask = await createResp.Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
-        Assert.IsNotNull(mrTask);
-        Assert.AreEqual("mr_merge", mrTask.Kind);
-        Assert.IsTrue(mrTask.IsMrMerge);
-        Assert.IsNull(mrTask.Url);
-
-        // Register a normal general task
-        var genResp = await _client.PostAsJsonAsync("/api/tasks", new
-        {
-            id = "gen-1",
-            repo = "web-app",
-            name = "普通任务"
-        });
-        var genTask = await genResp.Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
-        Assert.AreEqual("general", genTask!.Kind);
+        _store.UpsertTask(new() { Id = "gen-1", Repo = "web-app", Name = "普通任务" });
 
         // PATCH to backfill url
         var patchResp = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, "/api/tasks/mr-42")

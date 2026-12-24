@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Publish the self-contained Windows x64 build and release ZIP with READMEs, screenshots, examples, and Agent integration scripts.
+    Publish the self-contained Windows x64 build and release ZIP with READMEs, screenshots, examples, and task utilities.
 .PARAMETER PackageOnly
     Reuse the existing EXE of the same version and refresh bundled docs/scripts and the ZIP without rebuilding or stopping the app.
 .PARAMETER StopRunning
@@ -51,7 +51,6 @@ $files = [ordered]@{
     'examples/tags.example.json' = (Join-Path $root 'examples\tags.example.json')
     'integrations/taskhub.ps1' = (Join-Path $PSScriptRoot 'taskhub.ps1')
     'integrations/taskhub.cmd' = (Join-Path $PSScriptRoot 'taskhub.cmd')
-    'integrations/SKILL.md' = (Join-Path $root 'integrations\coconut-reminder\SKILL.md')
 }
 
 if ($PackageOnly) {

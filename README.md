@@ -4,9 +4,7 @@
 
 # CoconutReminder
 
-**Put AI Agent task progress right on your Windows desktop.** Let agents update the same floating bubble as they start builds, run tests, or wait for your confirmation. When multiple repositories run in parallel, you can see at a glance what is still running and what needs your attention. Once finished, agents write outcomes and failure reasons into the archive.
-
-**Each release ships with an Agent Skill and CLI scripts, plus a local HTTP API.** Any agent that can run local commands or make HTTP requests can connect. You can also add tasks manually.
+**See local Orca sessions on your Windows desktop.** CoconutReminder checks Orca every three seconds. Each active session gets a bubble with its project, agent, title, and elapsed time since first observed. You can also add tasks manually.
 
 **Get Started** — Extract the Windows x64 release ZIP and double-click `CoconutReminder.exe`. The self-contained .NET 10 runtime is bundled, and the app keeps receiving updates when minimized to the system tray. Both English and Simplified Chinese are built in (auto-detected from Windows, switchable live in Settings or the tray menu).
 
@@ -16,75 +14,17 @@
 
 Screenshots use sample projects and tasks. Click any image to view full size.
 
-## Quick Start for AI Agents
+## View Orca sessions
 
-| Agent Capability | Recommended Option | How to Begin |
-| --- | --- | --- |
-| Supports local Skills | Load `coconut-reminder` | Configure once, then sync with natural language |
-| Can execute Windows commands | Call `taskhub.cmd` | Pass `-Json` for structured output in scripts and automation |
-| Can reach the local API | Call the HTTP API directly | Send JSON with any HTTP client; no Skill or SDK required |
+Start Orca and check that `orca agent list --environment local --json` works in PowerShell. CoconutReminder starts polling at launch and keeps polling in the tray. No agent skill or reporting instructions are required.
 
-By default the board listens on `127.0.0.1:17890` only. If your agent runs remotely, call the script or API via a local runner (`127.0.0.1` on a remote host points to the remote host itself).
+- A `working` session appears on the first poll that sees it. Both `blocked` and `waiting` show a waiting state. The same bubble stays in place when work resumes.
+- A `done` session disappears. Session bubbles stay in memory, generate no notifications, and never enter the task archive. Elapsed time starts over after a restart.
+- A failed poll or a missing row leaves the last known state intact. Sessions that start and finish between polls may go unseen. Manual tasks still work when Orca is unavailable.
 
-### Connect via Skill
+If you used an earlier version, you can remove the old `coconut-reminder` skill and reporting instructions. External task registration has been removed.
 
-- **From a release package**: Copy the `integrations` folder into your client's skills directory and rename it to `coconut-reminder`. Keep `SKILL.md`, `taskhub.cmd`, and `taskhub.ps1` together in the same folder.
-- **From source**: Create a `coconut-reminder` folder in your client's skills directory and copy `integrations/coconut-reminder/SKILL.md`, `scripts/taskhub.cmd`, and `scripts/taskhub.ps1` into it.
-
-Launch CoconutReminder, load the skill in your client, and send a prompt like:
-
-> Run this project's test suite and track progress in CoconutReminder. Create a bubble when starting, update progress after each test group, mark it blocked if you need my confirmation, and archive it with the actual outcome and failure reason when done.
-
-#### Enable Automatically via `AGENTS.md`
-
-CoconutReminder does not scan agent sessions on its own. To sync multi-step work automatically without reminding the agent each time, add the rule below to your global instructions file (such as global `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, or your client's global Rules):
-
-```markdown
-## CoconutReminder Default Task Sync
-
-For multi-step work, repository development/investigations, builds/tests, or longer tasks, follow the `coconut-reminder` skill to create a bubble via the local API, update progress at key milestones, and archive on done/failed/cancelled (skip pure Q&A or trivial single-step actions). If the local CoconutReminder service is offline or unreachable, briefly note that syncing was skipped and continue the main task without installing or starting the service.
-```
-
-To enable it for a single repository only, place the same snippet in that repository's root `AGENTS.md`.
-
-### Verify via CLI
-
-Open PowerShell in the extracted release folder and run each line below. From source, replace `.\integrations\taskhub.cmd` with `.\scripts\taskhub.cmd`. When working from another repository, pass the absolute path to `taskhub.cmd`.
-
-```powershell
-$cli = (Resolve-Path '.\integrations\taskhub.cmd').Path
-& $cli health -Json
-```
-
-Verify `ok` is `true` and the port matches the tray menu. Then run a sample task to watch the bubble transition from running to blocked, back to running, and into the archive:
-
-```powershell
-$id = 'demo-' + [guid]::NewGuid().ToString('N')
-& $cli start web "Build homepage assets" -Id $id -Source agent -Json
-& $cli update $id -Progress 72 -Detail "Bundling static assets" -Json
-& $cli update $id -Status blocked -Detail "Waiting for preview approval" -Json
-& $cli update $id -Status running -Progress 90 -Detail "Generating preview" -Json
-& $cli done $id -Detail "Build complete" -Json
-```
-
-Use `fail` instead of `done` on failure, or `cancel` when aborted. Use `-Kind` and `-Url` to attach tags and links, and `list` to query active tasks:
-
-```powershell
-$reviewId = 'review-' + [guid]::NewGuid().ToString('N')
-& $cli start web "Review merge request" -Id $reviewId -Kind mr_merge -Url "https://example.com/web/-/merge_requests/42" -Source agent -Json
-& $cli suspend $reviewId -Json
-& $cli list -State active -Kind mr_merge -Json
-& $cli resume $reviewId -Json
-& $cli done $reviewId -Detail "Review complete" -Json
-```
-
-**Use a fresh ID for each independent run.** Reusing an archived ID and returning it to active resets the timer, clears old progress, detail, PID, and TTL settings, and preserves tags, links, and position by default. Each ID stores a single record.
-
-### Call the HTTP API Directly
-
-Check `GET /api/health`, create a bubble with `POST /api/tasks`, update progress via `PATCH /api/tasks/{id}`, and archive via `POST /api/tasks/{id}/complete`. See [Local HTTP API](#local-http-api) below for field details and PowerShell, curl, and Python examples.
-
-## Daily Usage
+## Manual tasks and daily usage
 
 1. **Add tasks.** Click **+ Add Task** on the empty board or **+** in the top bar, type a task name, and press Enter. Project is optional (defaults to `other`). Expand **More Options** to set initial status, tag, details, and an HTTP/HTTPS link.
 2. **Track progress.** Click a project pill to filter and drag bubbles to arrange them. Hover a bubble to view details, open its link, or mark it complete/failed. Dashed rings indicate blocked tasks; smaller bubbles indicate queued tasks.
@@ -131,13 +71,14 @@ Enabling Start on Login writes `CoconutReminder` under `HKCU\Software\Microsoft\
 
 Listens on `http://127.0.0.1:17890` by default. Port priority from highest to lowest: `--port`, `COCONUT_REMINDER_PORT`, `COCONUT_PORT`, `REPO_BUBBLES_PORT`. Other local processes can read and write tasks, so never store secrets in task fields.
 
+The task API and `taskhub` scripts manage existing tasks only. Add new tasks from the board. Orca sessions count toward board and tray totals and stay out of the API.
+
 | Method & Path | Description |
 | --- | --- |
 | `GET /api/health` | Health check returning `{ ok, port, activeCount, archivedCount, version }` |
 | `GET /api/tasks?state=active\|archived\|all&repo=...&kind=...` | List tasks (`repo` accepts short key, alias, or local path) |
 | `GET /api/tasks/{id}` | Get a single task |
-| `POST /api/tasks` | Create a new task or upsert idempotently by `id` |
-| `PATCH /api/tasks/{id}` | Partially update task fields; setting a terminal `status` archives automatically |
+| `PATCH /api/tasks/{id}` | Update an existing task. A terminal `status` archives it. The API cannot reactivate archived tasks. |
 | `POST /api/tasks/{id}/complete` | Complete and archive (`status`: `done` / `failed` / `cancelled`) |
 | `DELETE /api/tasks/{id}` | Delete a task |
 | `POST /api/archive/clear` | Clear all archived records immediately (caller confirms first) |
@@ -150,75 +91,10 @@ Listens on `http://127.0.0.1:17890` by default. Port priority from highest to lo
 | `PUT /api/tags` | Replace the entire tag list `{ tags: [...] }` |
 | `DELETE /api/tags/{key}` | Delete a custom tag by `key` |
 
-### Task Creation Fields
-
-Only `name` is required for `POST /api/tasks`. All other fields are optional:
-
-| Fields | Purpose |
-| --- | --- |
-| `id`, `repo` | Task ID and project key or path. ID is auto-generated if omitted; project defaults to `other` |
-| `status`, `progress` | Status: `running`, `queued`, or `blocked` (default `running`). Progress: `0` to `100` |
-| `isSuspended` | Send `true` to suspend or `false` to resume on POST or PATCH. Omit to preserve the setting. Suspended tasks remain `active` and accept status and progress updates. The response includes the suspension start time in `suspendedAt`. |
-| `kind`, `url` | Tag key (default `general`) and associated HTTP/HTTPS URL |
-| `detail`, `source` | Detail text and task source |
-| `pid`, `ttlSeconds` | Monitored process ID and heartbeat timeout in seconds (set TTL only when sending heartbeats) |
-
-Suspending a task pauses PID and heartbeat checks. Resuming resets the heartbeat timeout and checks the original PID again. Total elapsed time includes time spent suspended.
-
-### PowerShell
+### List existing tasks
 
 ```powershell
-$body = @{
-    id       = "web-build"
-    repo     = "D:\workspace\web-app"
-    name     = "Bundle frontend release"
-    progress = 45
-    detail   = "Minifying Vite bundle"
-    source   = "build-script"
-} | ConvertTo-Json -Compress
-
-Invoke-RestMethod -Uri "http://127.0.0.1:17890/api/tasks" -Method Post `
-    -ContentType "application/json; charset=utf-8" `
-    -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
-```
-
-### curl
-
-```bash
-curl -s http://127.0.0.1:17890/api/health
-
-# Configure a pinned project dynamically
-curl -s -X POST http://127.0.0.1:17890/api/repos \
-  -H "Content-Type: application/json" \
-  -d '{"key":"api-server","displayName":"API Server","color":"#849B85","aliases":["D:\\workspace\\api-server"],"pinned":true}'
-
-# Push a task (subpaths automatically resolve to api-server)
-curl -s -X POST http://127.0.0.1:17890/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"id":"api-mig","repo":"D:\\workspace\\api-server\\src","name":"Run database migration","progress":60}'
-
-curl -s -X POST http://127.0.0.1:17890/api/tasks/api-mig/complete \
-  -H "Content-Type: application/json" \
-  -d '{"status":"done","detail":"Completed in 1m 24s"}'
-```
-
-### Python
-
-```python
-import urllib.request, json
-
-def post(path, data):
-    req = urllib.request.Request(
-        f"http://127.0.0.1:17890{path}",
-        data=json.dumps(data).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-post("/api/tasks", {"id": "docs-1", "repo": "docs", "name": "Generate API reference", "progress": 50})
-post("/api/tasks/docs-1/complete", {"status": "done", "detail": "0 broken links"})
+Invoke-RestMethod -Uri 'http://127.0.0.1:17890/api/tasks?state=active'
 ```
 
 ## Development & Publishing
@@ -231,7 +107,7 @@ dotnet test CoconutReminder.sln -c Release
 .\scripts\publish.ps1
 ```
 
-Output is written to `publish/CoconutReminder-v<version>-win-x64/` alongside a matching ZIP archive containing the EXE, READMEs, screenshots, examples, and Agent integration tools.
+Output is written to `publish/CoconutReminder-v<version>-win-x64/` alongside a matching ZIP archive containing the EXE, READMEs, screenshots, examples, and task management scripts.
 
 To refresh bundled docs/scripts without rebuilding the EXE, run `.\scripts\publish.ps1 -PackageOnly` while the app keeps running. Before a full publish, exit the target instance from the tray (or pass `-StopRunning` to force-stop the matching executable).
 
@@ -240,6 +116,7 @@ To refresh bundled docs/scripts without rebuilding the EXE, run `.\scripts\publi
 | Module | Responsibility |
 | --- | --- |
 | `App` | Single-instance guard, system tray, auto-start, local API, startup recovery, and graceful exit; defers window creation on tray-only login |
+| `OrcaCliSource`, `AgentSessions` | Read session changes through `IAgentSource` and update read-only, in-memory bubbles by session ID. |
 | `MainWindow`, `ProjectFilters` | Window bounds and DPI, project filters, overlay toggles, store subscriptions, and UI thread marshaling |
 | `BubbleBoard`, `FramePacer` | Bubble display, hover cards, and positioning. The board updates on each WPF frame independently of the physics rate and pauses when hidden, minimized, or empty. |
 | `BubblePhysicsEngine`, `BubblePhysicsWorld` | [Box2D.NET](THIRD-PARTY-NOTICES.md) simulates bubble drift and collisions at 60 Hz, with brief increases to 240 Hz for fast collisions. |

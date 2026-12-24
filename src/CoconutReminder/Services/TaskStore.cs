@@ -306,7 +306,7 @@ public sealed class TaskStore
         return snapshot;
     }
 
-    public TaskItem? PatchTask(string id, PatchTaskRequest request)
+    public TaskItem? PatchTask(string id, PatchTaskRequest request, bool allowReactivation = true)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -343,6 +343,8 @@ public sealed class TaskStore
             var previous = GetMetadata(target);
             if (archivedIndex >= 0 && parsedStatus?.IsActive() == true)
             {
+                if (!allowReactivation)
+                    throw new ArgumentException("Archived tasks cannot be restarted through the API.");
                 ResetForNewRun(target, now);
             }
 

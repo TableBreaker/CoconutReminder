@@ -124,34 +124,6 @@ public sealed class LocalApiServer : IAsyncDisposable
                 : Results.Ok(task);
         });
 
-        app.MapPost("/api/tasks", async (HttpContext ctx) =>
-        {
-            CreateOrUpsertTaskRequest? req;
-            try
-            {
-                req = await ctx.Request.ReadFromJsonAsync<CreateOrUpsertTaskRequest>(PersistenceService.JsonOptions);
-            }
-            catch (JsonException ex)
-            {
-                return Results.BadRequest(new { error = "Invalid JSON payload", detail = ex.Message });
-            }
-
-            if (req is null || string.IsNullOrWhiteSpace(req.Name))
-            {
-                return Results.BadRequest(new { error = "Field 'name' is required" });
-            }
-
-            try
-            {
-                var task = _store.UpsertTask(req);
-                return Results.Ok(task);
-            }
-            catch (ArgumentException ex)
-            {
-                return Results.BadRequest(new { error = ex.Message });
-            }
-        });
-
         app.MapPatch("/api/tasks/{id}", async (string id, HttpContext ctx) =>
         {
             PatchTaskRequest? req;
@@ -171,7 +143,7 @@ public sealed class LocalApiServer : IAsyncDisposable
 
             try
             {
-                var updated = _store.PatchTask(id, req);
+                var updated = _store.PatchTask(id, req, allowReactivation: false);
                 return updated is null
                     ? Results.NotFound(new { error = "Task not found", id })
                     : Results.Ok(updated);

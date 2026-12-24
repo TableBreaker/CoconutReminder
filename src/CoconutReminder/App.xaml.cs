@@ -14,6 +14,9 @@ public partial class App : WpfApplication
     private SingleInstanceManager? _singleInstance;
     private PersistenceService? _persistence;
     private TaskStore? _store;
+    private readonly AgentSessions _agents = new();
+    private readonly CancellationTokenSource _agentStop = new();
+    private Task? _agentWatch;
     private ProcessWatchdog? _watchdog;
     private LocalApiServer? _apiServer;
     private AutoStartManager? _autoStart;
@@ -81,6 +84,7 @@ public partial class App : WpfApplication
             {
                 _mainWindow = new MainWindow(_store, tagStore, repoStore, _persistence, _windowState,
                     boundPort, _apiServer.IsRunning, _apiServer.LastError);
+                _mainWindow.SetAgentTasks(_agents.Active);
                 _mainWindow.TopmostChangedByUi += RefreshTrayState;
                 _mainWindow.LanguageSelected += ChangeLanguage;
                 _mainWindow.ExitRequested += () => _ = ShutdownGracefullyAsync();
@@ -124,6 +128,7 @@ public partial class App : WpfApplication
         _store.TaskCompleted += _ => Dispatcher.BeginInvoke(RefreshTrayState);
         L.LanguageChanged += OnLanguageChanged;
 
+        _agentWatch = WatchAgentsAsync(new OrcaCliSource(), repoStore, _agentStop.Token);
         if (!startInTray) GetOrCreateWindow().Show();
         RefreshTrayState();
         if (apiHelpProvider is not null)
@@ -133,6 +138,21 @@ public partial class App : WpfApplication
                 L.Get("Str_App_ApiNotStartedBalloonBody"),
                 System.Windows.Forms.ToolTipIcon.Warning);
         }
+    }
+
+    private async Task WatchAgentsAsync(IAgentSource source, RepoStore repos, CancellationToken token)
+    {
+        try
+        {
+            await foreach (var batch in source.WatchAsync(token))
+            {
+                if (token.IsCancellationRequested) break;
+                if (!_agents.Apply(batch, repos.GetRepos())) continue;
+                _mainWindow?.SetAgentTasks(_agents.Active);
+                RefreshTrayState();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
     private void ChangeLanguage(string preference)
@@ -350,7 +370,7 @@ public partial class App : WpfApplication
 
         var (activeCount, _) = _store.GetCounts();
         _tray.UpdateMenuState(_mainWindow?.Topmost ?? _windowState.Topmost,
-            _windowState.EdgeAutoHide, _autoStartEnabled, activeCount);
+            _windowState.EdgeAutoHide, _autoStartEnabled, activeCount + _agents.Active.Count);
     }
 
     private async Task ShutdownGracefullyAsync()
@@ -361,6 +381,7 @@ public partial class App : WpfApplication
         }
 
         _isShuttingDown = true;
+        _agentStop.Cancel();
         L.LanguageChanged -= OnLanguageChanged;
 
         try
@@ -371,6 +392,8 @@ public partial class App : WpfApplication
 
         try { _watchdog?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }
+        if (_agentWatch is not null) await _agentWatch;
+        _agentStop.Dispose();
 
         if (_apiServer is not null)
         {
@@ -391,6 +414,7 @@ public partial class App : WpfApplication
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
+        _agentStop.Cancel();
         try
         {
             _mainWindow?.PersistAllStateBeforeExit();

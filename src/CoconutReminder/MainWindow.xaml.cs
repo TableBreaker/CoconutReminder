@@ -161,6 +161,14 @@ public partial class MainWindow : Window
 
     private void OnCleared(int count) => OnUi(RefreshArchive);
 
+    internal void SetAgentTasks(IReadOnlyCollection<TaskItem> tasks)
+    {
+        Board.AgentTasks = tasks;
+        if (!IsLoaded) return;
+        RebuildFilterPills();
+        Board.Sync(_selectedRepo);
+    }
+
     private void OnTagsChanged() => OnUi(() =>
     {
         Board.RefreshStyles();
@@ -294,7 +302,7 @@ public partial class MainWindow : Window
 
     private void RebuildFilterPills()
     {
-        var filters = ProjectFilters.Build(_repoStore.GetPinnedRepos(), _store.GetTasks("active"), _selectedRepo);
+        var filters = ProjectFilters.Build(_repoStore.GetPinnedRepos(), Board.ActiveTasks(), _selectedRepo);
         _activeProjects = filters.ProjectsByTask;
         if (filters.Selection != _selectedRepo)
         {
