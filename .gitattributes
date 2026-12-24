@@ -1,0 +1,3 @@
+# Orca fingerprints the plugin bytes when reviewing an installation.
+/integrations/orca/*.mjs text eol=lf
+/integrations/orca/orca-plugin.json text eol=lf
