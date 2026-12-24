@@ -212,7 +212,7 @@ public sealed class LocalApiServerTests
     }
 
     [TestMethod]
-    public async Task MrMergeKindAndUrl_PatchAndQueryFilter()
+    public async Task ExistingTasks_LinkChangesKeepTagAndKindFiltersMatchOnlyTheirOwnKey()
     {
         var mrUrl = "https://example.com/org/web-app/-/merge_requests/42";
         _store.UpsertTask(new()
@@ -220,6 +220,8 @@ public sealed class LocalApiServerTests
             Id = "mr-42", Repo = "web-app", Name = "合并 MR !42 到 main", Kind = "merge-mr", Progress = 15
         });
         _store.UpsertTask(new() { Id = "gen-1", Repo = "web-app", Name = "普通任务" });
+        _store.UpsertTask(new() { Id = "old", Name = "Existing tag", Kind = "mr_merge" });
+        _store.UpsertTask(new() { Id = "short", Name = "Short tag", Kind = "MR" });
 
         // PATCH to backfill url
         var patchResp = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, "/api/tasks/mr-42")
@@ -230,20 +232,16 @@ public sealed class LocalApiServerTests
         var patched = await patchResp.Content.ReadFromJsonAsync<TaskItem>(JsonOpts);
         Assert.AreEqual(mrUrl, patched!.Url);
         Assert.AreEqual(60, patched.Progress);
+        Assert.AreEqual("merge-mr", patched.Kind);
 
-        // Filter by ?kind=mr_merge and alias ?kind=mr
-        var mrOnly = await _client.GetFromJsonAsync<TaskListResponse>("/api/tasks?kind=mr_merge", JsonOpts);
-        Assert.AreEqual(1, mrOnly!.Count);
-        Assert.AreEqual("mr-42", mrOnly.Tasks[0].Id);
-        Assert.AreEqual(mrUrl, mrOnly.Tasks[0].Url);
-
-        var mrByAlias = await _client.GetFromJsonAsync<TaskListResponse>("/api/tasks?kind=mr", JsonOpts);
-        Assert.AreEqual(1, mrByAlias!.Count);
-        Assert.AreEqual("mr-42", mrByAlias.Tasks[0].Id);
-
-        var generalOnly = await _client.GetFromJsonAsync<TaskListResponse>("/api/tasks?kind=general", JsonOpts);
-        Assert.AreEqual(1, generalOnly!.Count);
-        Assert.AreEqual("gen-1", generalOnly.Tasks[0].Id);
+        foreach (var (kind, id) in new[] { ("merge-mr", "mr-42"), ("mr_merge", "old"), ("mr", "short"), ("general", "gen-1") })
+        {
+            var filtered = await _client.GetFromJsonAsync<TaskListResponse>($"/api/tasks?kind={kind}", JsonOpts);
+            Assert.AreEqual(1, filtered!.Count, kind);
+            var match = filtered.Tasks.Single();
+            Assert.AreEqual(id, match.Id, kind);
+            if (id == "mr-42") Assert.AreEqual(mrUrl, match.Url);
+        }
     }
 
     [TestMethod]

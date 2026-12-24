@@ -74,9 +74,6 @@ public sealed class TaskItem
     [JsonIgnore]
     public bool IsTerminal => Status.IsTerminal();
 
-    [JsonIgnore]
-    public bool IsMrMerge => TaskKindNormalizer.IsMrMerge(Kind);
-
     public TaskItem Clone() => new()
     {
         Id = Id,

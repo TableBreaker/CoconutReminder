@@ -12,14 +12,17 @@ public sealed class TaskKindNormalizerTests
     [DataRow("   ", "general")]
     [DataRow("general", "general")]
     [DataRow("GENERAL", "general")]
+    [DataRow(" Default ", "general")]
+    [DataRow("normal", "general")]
+    [DataRow(" Review-1 ", "review-1")]
     [DataRow("mr_merge", "mr_merge")]
     [DataRow("MR_MERGE", "mr_merge")]
-    [DataRow("mr", "mr_merge")]
-    [DataRow("MR", "mr_merge")]
-    [DataRow("merge_mr", "mr_merge")]
-    [DataRow("merge-mr", "mr_merge")]
-    [DataRow("mr-merge", "mr_merge")]
-    public void Normalize_MapsKindAliasesCorrectly(string? input, string expected)
+    [DataRow("mr", "mr")]
+    [DataRow(" MR ", "mr")]
+    [DataRow("merge_mr", "merge_mr")]
+    [DataRow("merge-mr", "merge-mr")]
+    [DataRow("mr-merge", "mr-merge")]
+    public void Normalize_OnlyMapsReservedNamesAndKeepsCustomKeysDistinct(string? input, string expected)
     {
         Assert.AreEqual(expected, TaskKindNormalizer.Normalize(input));
     }

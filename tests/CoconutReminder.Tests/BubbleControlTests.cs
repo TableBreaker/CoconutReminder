@@ -66,8 +66,7 @@ public sealed class BubbleControlTests
         Assert.AreEqual(64d, bubble.Diameter);
         Assert.AreEqual(0d, rotation.Angle);
         Assert.AreEqual(Visibility.Visible, ((StackPanel)bubble.FindName("SuspendedContent")).Visibility);
-        Assert.AreEqual("!1284", ((TextBlock)bubble.FindName("SuspendedNumber")).Text);
-        Assert.AreEqual("背包排序", ((TextBlock)bubble.FindName("SuspendedName")).Text);
+        Assert.AreEqual(item.Name, ((TextBlock)bubble.FindName("SuspendedName")).Text);
         foreach (var element in new[] { "ActiveContent", "TrackRing", "ProgressArc", "GlowRing", "BlockedRing", "TagDoubleRing", "TagGlowRing" })
         {
             Assert.AreEqual(Visibility.Collapsed, ((UIElement)bubble.FindName(element)).Visibility, element);
@@ -91,7 +90,7 @@ public sealed class BubbleControlTests
     }
 
     [STATestMethod]
-    public void Suspended_RefreshesLinkTitleAndProjectColorAndCanArchiveDirectly()
+    public void Suspended_PreservesTitleRegardlessOfLinkAndCanArchiveDirectly()
     {
         var theme = RepoPalette.FromHex("repo", "Project", "#7E93A6");
         var bubble = new BubbleControl(repoThemeResolver: _ => theme);
@@ -101,25 +100,23 @@ public sealed class BubbleControlTests
         bubble.Measure(new Size(64, 64));
         bubble.Arrange(new Rect(0, 0, 64, 64));
         var name = (TextBlock)bubble.FindName("SuspendedName");
-        var number = (TextBlock)bubble.FindName("SuspendedNumber");
         Assert.AreEqual("检查 单元测试运行情况", name.Text);
         Assert.IsTrue(name.ActualWidth > 0 && name.ActualWidth <= bubble.Diameter - 10);
         Assert.AreEqual(TextTrimming.CharacterEllipsis, name.TextTrimming);
-        Assert.AreEqual(Visibility.Collapsed, number.Visibility);
         Assert.AreEqual(Visibility.Collapsed, ((Ellipse)bubble.FindName("BlockedRing")).Visibility);
 
         item.Url = "https://example.com/org/app/-/merge_requests/42/diffs?view=inline";
         bubble.BindTask(item);
-        Assert.AreEqual(Visibility.Visible, number.Visibility);
-        Assert.AreEqual("!42", number.Text);
-        item.Name = "!42 登录校验";
+        Assert.AreEqual("检查 单元测试运行情况", name.Text);
+        item.Name = "!99 登录校验";
         bubble.BindTask(item);
-        Assert.AreEqual("登录校验", name.Text);
+        Assert.AreEqual("!99 登录校验", name.Text);
         item.Url = null;
+        bubble.BindTask(item);
+        Assert.AreEqual("!99 登录校验", name.Text);
         item.Name = "地图烘焙";
         bubble.BindTask(item);
         Assert.AreEqual("地图烘焙", name.Text);
-        Assert.AreEqual(Visibility.Collapsed, number.Visibility);
 
         theme = RepoPalette.FromHex("repo", "Project", "#849B85");
         bubble.RefreshVisual();

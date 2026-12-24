@@ -111,7 +111,7 @@ public sealed class PersistenceAndRecoveryTests
         Assert.AreEqual(0.35, restoredNoPid.NormX!.Value, 0.001);
         Assert.AreEqual(0.42, restoredNoPid.NormY!.Value, 0.001);
         Assert.AreEqual(60, restoredNoPid.Progress);
-        Assert.AreEqual("mr_merge", restoredNoPid.Kind);
+        Assert.AreEqual("mr", restoredNoPid.Kind);
         Assert.AreEqual("https://example.com/org/web-app/-/merge_requests/42", restoredNoPid.Url);
         Assert.AreEqual(baseTime, restoredNoPid.CreatedAt);
 

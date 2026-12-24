@@ -3,7 +3,6 @@ namespace CoconutReminder.Services;
 public static class TaskKindNormalizer
 {
     public const string General = "general";
-    public const string MrMerge = "mr_merge";
 
     public static string Normalize(string? raw)
     {
@@ -13,16 +12,8 @@ public static class TaskKindNormalizer
         }
 
         var normalized = raw.Trim().ToLowerInvariant();
-        return normalized switch
-        {
-            "mr" or "merge_mr" or "merge-mr" or "mr-merge" or "mr_merge" => MrMerge,
-            "general" or "normal" or "default" => General,
-            _ => normalized
-        };
+        return normalized is "normal" or "default" ? General : normalized;
     }
-
-    public static bool IsMrMerge(string? kind) =>
-        string.Equals(Normalize(kind), MrMerge, StringComparison.OrdinalIgnoreCase);
 
     public static bool TryGetSafeHttpUrl(string? raw, out string safeUrl)
     {

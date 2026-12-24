@@ -134,23 +134,10 @@
                             <StackPanel x:Name="TagsTabPanel" Visibility="Visible">
                                 <!-- Configured Tag List -->
                                 <StackPanel Margin="0,0,0,8">
-                                    <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="{DynamicResource Str_Settings_TagList}"
-                                                   VerticalAlignment="Center"
-                                                   FontSize="11"
-                                                   Foreground="#87796B" />
-                                        <Button x:Name="MrPresetButton"
-                                                Style="{StaticResource ActionPillButtonStyle}"
-                                                Content="{DynamicResource Str_Settings_MrPreset}"
-                                                ToolTip="{DynamicResource Str_Settings_MrPresetTooltip}"
-                                                HorizontalAlignment="Right"
-                                                Padding="8,3"
-                                                FontSize="10.5"
-                                                Background="#F0E8DA"
-                                                BorderBrush="#DDD0BC"
-                                                Foreground="#5B4D40"
-                                                Click="UseMrPreset_Click" />
-                                    </Grid>
+                                    <TextBlock Text="{DynamicResource Str_Settings_TagList}"
+                                               Margin="0,0,0,4"
+                                               FontSize="11"
+                                               Foreground="#87796B" />
                                     <Border Background="#F6F0E4"
                                             BorderBrush="#E6DAC7"
                                             BorderThickness="1"
@@ -321,7 +308,7 @@
                                                     BorderThickness="1"
                                                     VerticalAlignment="Center">
                                                 <TextBlock x:Name="TagPreviewBadgeText"
-                                                           Text="MR"
+                                                           Text="{DynamicResource Str_Settings_Preview}"
                                                            FontSize="10"
                                                            FontWeight="Bold"
                                                            MaxWidth="80"

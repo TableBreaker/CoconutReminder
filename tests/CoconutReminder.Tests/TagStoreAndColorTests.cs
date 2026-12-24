@@ -31,7 +31,7 @@ public sealed class TagStoreAndColorTests
     }
 
     [TestMethod]
-    public void TagStore_FirstRunIsEmptyAndMrPresetRequiresExplicitSave()
+    public void TagStore_FirstRunIsEmptyAndCustomTagsRequireExplicitSave()
     {
         var paths = new DataPaths(_tempDir);
         var persistence = new PersistenceService(paths);
@@ -47,17 +47,16 @@ public sealed class TagStoreAndColorTests
         Assert.AreEqual(0, Directory.GetFiles(_tempDir, "*.tmp").Length);
         Assert.AreEqual(1, changedCount);
 
-        var preset = TagStore.CreateMrMergePreset();
         Assert.AreEqual(0, store.GetTags().Count);
         Assert.AreEqual(0, persistence.LoadTagsIfExists()!.Tags.Count);
-        Assert.IsTrue(store.ResolveVisualStyle("mr")!.IsFallback);
+        Assert.IsTrue(store.ResolveVisualStyle("urgent")!.IsFallback);
 
-        store.UpsertTag(preset);
+        store.UpsertTag(new() { Key = "urgent", Label = "紧急", Color = "#C97E6D", HighlightRing = true });
         store.LoadFromDisk();
         var tags = store.GetTags();
         Assert.AreEqual(1, tags.Count);
-        Assert.AreEqual("mr_merge", tags[0].Key);
-        Assert.AreEqual("MR", tags[0].Label);
+        Assert.AreEqual("urgent", tags[0].Key);
+        Assert.AreEqual("紧急", tags[0].Label);
         Assert.AreEqual("#C97E6D", tags[0].Color);
         Assert.IsTrue(tags[0].HighlightRing);
     }
@@ -75,7 +74,9 @@ public sealed class TagStoreAndColorTests
         });
         var store1 = new TagStore(persistence);
         store1.LoadFromDisk();
-        Assert.AreEqual("自定义", store1.GetByKey("mr")!.Label);
+        Assert.AreEqual("自定义", store1.GetByKey("mr_merge")!.Label);
+        Assert.IsNull(store1.GetByKey("mr"));
+        Assert.IsFalse(store1.DeleteTag("mr"));
 
         store1.UpsertTag(new UpsertTagRequest
         {
@@ -103,8 +104,36 @@ public sealed class TagStoreAndColorTests
         Assert.AreEqual(0, store3.GetTags().Count);
     }
 
+    [TestMethod]
+    public void TagStore_FormerAliasesKeepIndependentStylesAcrossReloadAndDeletion()
+    {
+        var persistence = new PersistenceService(new DataPaths(_tempDir));
+        var store = new TagStore(persistence);
+        var keys = new[] { "mr_merge", "mr", "merge_mr", "merge-mr", "mr-merge" };
+        store.ReplaceAllTags(keys.Select((key, index) => new UpsertTagRequest
+        {
+            Key = key, Label = $"Label {index}", Color = $"#abcde{index}", HighlightRing = index % 2 == 0
+        }));
+        var restored = new TagStore(persistence);
+        restored.LoadFromDisk();
+        Assert.AreEqual(keys.Length, restored.GetTags().Count);
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var style = restored.ResolveVisualStyle(keys[i].ToUpperInvariant())!;
+            Assert.AreEqual(keys[i], style.Key);
+            Assert.AreEqual($"Label {i}", style.Label);
+            Assert.AreEqual($"#ABCDE{i}", style.AccentHex);
+            Assert.AreEqual(i % 2 == 0, style.HighlightRing);
+            Assert.IsFalse(style.IsFallback);
+        }
+
+        Assert.IsTrue(restored.DeleteTag("MR"));
+        Assert.IsTrue(restored.ResolveVisualStyle("mr")!.IsFallback);
+        Assert.AreEqual("Label 0", restored.GetByKey("mr_merge")!.Label);
+    }
+
     [STATestMethod]
-    public void SettingsPanel_MrPresetFillsDraftAndSurvivesStoreRefreshInSmallWindow()
+    public void SettingsPanel_CustomTagDraftSurvivesStoreRefreshInSmallWindow()
     {
         var persistence = new PersistenceService(new DataPaths(_tempDir));
         var tags = new TagStore(persistence);
@@ -124,15 +153,16 @@ public sealed class TagStoreAndColorTests
         var scroll = Get<ScrollViewer>("SettingsBody");
         Assert.IsTrue(scroll.ActualWidth > 0 && scroll.ActualWidth <= size.Width);
         Assert.AreEqual(0d, scroll.ScrollableWidth);
-        Assert.AreEqual(Visibility.Visible, Get<Button>("MrPresetButton").Visibility);
-
-        Click("MrPresetButton");
-        Assert.AreEqual("mr_merge", Get<TextBox>("TagKeyBox").Text);
-        Assert.AreEqual("MR", Get<TextBox>("TagLabelBox").Text);
-        Assert.AreEqual(true, Get<CheckBox>("TagHighlightRingCheckBox").IsChecked);
+        Assert.AreEqual("", Get<TextBox>("TagKeyBox").Text);
+        Assert.AreEqual("", Get<TextBox>("TagLabelBox").Text);
+        Assert.AreEqual(false, Get<CheckBox>("TagHighlightRingCheckBox").IsChecked);
+        Get<TextBox>("TagLabelBox").Text = "Release Candidate";
+        Assert.AreEqual("release_candidate", Get<TextBox>("TagKeyBox").Text);
+        Get<TextBox>("TagKeyBox").Text = "rc";
+        Get<CheckBox>("TagHighlightRingCheckBox").IsChecked = true;
         Assert.AreEqual(0, tags.GetTags().Count);
 
-        Get<TextBox>("TagLabelBox").Text = "待合并";
+        Get<TextBox>("TagLabelBox").Text = "候选版本";
         tags.UpsertTag(new UpsertTagRequest { Key = "review", Label = "评审", Color = "#ABC" });
         panel.RefreshTags();
         Click("ReposTabButton");
@@ -140,11 +170,15 @@ public sealed class TagStoreAndColorTests
         panel.RefreshRepos();
         Assert.AreEqual("web-app", Get<TextBox>("RepoKeyBox").Text);
         Click("TagsTabButton");
-        Assert.AreEqual("待合并", Get<TextBox>("TagLabelBox").Text);
+        Assert.AreEqual("候选版本", Get<TextBox>("TagLabelBox").Text);
+        Assert.AreEqual("rc", Get<TextBox>("TagKeyBox").Text);
         Click("TagSaveButton");
         panel.RefreshTags();
-        Assert.AreEqual("待合并", tags.GetByKey("mr")!.Label);
-        Assert.AreEqual(Visibility.Collapsed, Get<Button>("MrPresetButton").Visibility);
+        var saved = tags.GetByKey("rc")!;
+        Assert.AreEqual("候选版本", saved.Label);
+        Assert.IsTrue(saved.HighlightRing);
+        Assert.AreEqual("", Get<TextBox>("TagKeyBox").Text);
+        Assert.AreEqual(false, Get<CheckBox>("TagHighlightRingCheckBox").IsChecked);
         panel.Close();
         Assert.IsFalse(panel.IsOpen);
     }
@@ -169,19 +203,19 @@ public sealed class TagStoreAndColorTests
         Assert.AreEqual("#FF8800", added.Color);
         Assert.IsFalse(added.HighlightRing);
 
-        // Alias "merge-mr" updates canonical "mr_merge" in place
-        store.UpsertTag(TagStore.CreateMrMergePreset());
-        var updatedMr = store.UpsertTag(new UpsertTagRequest
+        // Editing the same key normalizes case and whitespace.
+        store.UpsertTag(new() { Key = "review", Label = "评审", Color = "#789" });
+        var updated = store.UpsertTag(new UpsertTagRequest
         {
-            Key = "merge-mr",
-            Label = "合并请求",
+            Key = " REVIEW ",
+            Label = "待评审",
             Color = "#bc6c5e",
             HighlightRing = false
         });
-        Assert.AreEqual("mr_merge", updatedMr.Key);
-        Assert.AreEqual("合并请求", updatedMr.Label);
-        Assert.AreEqual("#BC6C5E", updatedMr.Color);
-        Assert.IsFalse(updatedMr.HighlightRing);
+        Assert.AreEqual("review", updated.Key);
+        Assert.AreEqual("待评审", updated.Label);
+        Assert.AreEqual("#BC6C5E", updated.Color);
+        Assert.IsFalse(updated.HighlightRing);
         Assert.AreEqual(2, store.GetTags().Count);
 
         // Reserved keys must be rejected
@@ -237,19 +271,6 @@ public sealed class TagStoreAndColorTests
         Assert.IsNull(store.ResolveVisualStyle("general"));
         Assert.IsNull(store.ResolveVisualStyle("normal"));
         Assert.IsNull(store.ResolveVisualStyle("default"));
-
-        // The optional MR preset still resolves all legacy aliases.
-        store.UpsertTag(TagStore.CreateMrMergePreset());
-        foreach (var alias in new[] { "mr_merge", "mr", "MR", "merge-mr", "mr-merge", "merge_mr" })
-        {
-            var mrStyle = store.ResolveVisualStyle(alias);
-            Assert.IsNotNull(mrStyle, $"Expected style for alias '{alias}'");
-            Assert.AreEqual("mr_merge", mrStyle.Key);
-            Assert.AreEqual("MR", mrStyle.Label);
-            Assert.AreEqual("#C97E6D", mrStyle.AccentHex);
-            Assert.IsTrue(mrStyle.HighlightRing);
-            Assert.IsFalse(mrStyle.IsFallback);
-        }
 
         // Configured custom tag
         var reviewStyle = store.ResolveVisualStyle("REVIEW");
@@ -338,9 +359,9 @@ public sealed class TagStoreAndColorTests
     }
 
     [TestMethod]
-    public void TagColorHelper_DefaultMrColorMatchesWarmTerracottaPalette()
+    public void TagColorHelper_CustomTagMatchesWarmTerracottaPalette()
     {
-        var style = TagColorHelper.DeriveVisualStyle("mr_merge", "MR", "#C97E6D", highlightRing: true);
+        var style = TagColorHelper.DeriveVisualStyle("urgent", "紧急", "#C97E6D", highlightRing: true);
         Assert.AreEqual(WpfColor.FromRgb(0xC9, 0x7E, 0x6D), style.AccentColor);
         Assert.IsTrue(style.BadgeForegroundColor.R > style.BadgeForegroundColor.G);
         Assert.IsTrue(style.BadgeForegroundColor.R > style.BadgeForegroundColor.B);

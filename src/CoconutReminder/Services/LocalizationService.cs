@@ -269,13 +269,10 @@ public static class L
 
         // Settings - Tags
         ["Str_Settings_TagList"] = "标签列表",
-        ["Str_Settings_MrPreset"] = "填入 MR 模板",
-        ["Str_Settings_MrPresetTooltip"] = "填入合并请求标签，保存后生效",
         ["Str_Settings_TagEmpty"] = "暂无自定义标签，可在下方新增",
         ["Str_Settings_TagAddTitle"] = "新增标签",
         ["Str_Settings_TagEditTitle"] = "编辑标签",
         ["Str_Settings_SaveHint"] = "保存后生效",
-        ["Str_Settings_MrPresetHint"] = "已填入 MR 模板，保存后生效",
         ["Str_Settings_KeyImmutableHint"] = "标识不可修改",
         ["Str_Settings_TagRemovedHint"] = "原标签已移除，可重新添加",
         ["Str_Settings_TagLabelField"] = "标签名称",
@@ -475,13 +472,10 @@ public static class L
 
         // Settings - Tags
         ["Str_Settings_TagList"] = "Tags",
-        ["Str_Settings_MrPreset"] = "Use MR Preset",
-        ["Str_Settings_MrPresetTooltip"] = "Fill merge request tag preset; save to apply",
         ["Str_Settings_TagEmpty"] = "No custom tags yet. Add one below.",
         ["Str_Settings_TagAddTitle"] = "New Tag",
         ["Str_Settings_TagEditTitle"] = "Edit Tag",
         ["Str_Settings_SaveHint"] = "Save to apply",
-        ["Str_Settings_MrPresetHint"] = "MR preset filled; save to apply",
         ["Str_Settings_KeyImmutableHint"] = "Key cannot be changed",
         ["Str_Settings_TagRemovedHint"] = "Original tag removed; save to re-add",
         ["Str_Settings_TagLabelField"] = "Label",

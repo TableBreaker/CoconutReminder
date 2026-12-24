@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "tags": [
     {
-      "key": "mr_merge",
-      "label": "MR",
+      "key": "urgent",
+      "label": "紧急",
       "color": "#C97E6D",
       "highlightRing": true
     },

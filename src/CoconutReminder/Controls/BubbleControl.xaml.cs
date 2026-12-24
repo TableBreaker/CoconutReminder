@@ -75,7 +75,7 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
 
         if (item.IsSuspended)
         {
-            if (previous.Name != item.Name || previous.Url != item.Url)
+            if (previous.Name != item.Name)
             {
                 RefreshSuspendedText();
             }
@@ -303,7 +303,6 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
             BubbleBody.StrokeThickness = 1.2;
             SuspendedContent.Visibility = Visibility.Visible;
             PauseIcon.Fill = textBrush;
-            SuspendedNumber.Foreground = textBrush;
             RefreshSuspendedText();
             return;
         }
@@ -409,26 +408,7 @@ public partial class BubbleControl : System.Windows.Controls.UserControl, IBubbl
 
     private void RefreshSuspendedText()
     {
-        var title = TaskData.Name;
-        var reference = Regex.Match(title, @"(?:\bMR\s*)?!([0-9]+)", RegexOptions.IgnoreCase);
-        var number = reference.Groups[1].Value;
-        if (Uri.TryCreate(TaskData.Url, UriKind.Absolute, out var url))
-        {
-            var path = Regex.Match(url.AbsolutePath, @"/merge_requests/([0-9]+)(?:/|$)");
-            if (path.Success)
-            {
-                number = path.Groups[1].Value;
-            }
-        }
-
-        if (reference.Success)
-        {
-            title = title.Remove(reference.Index, reference.Length)
-                .Trim(' ', ':', '：', '-', '·', '[', ']', '【', '】');
-        }
-        title = Regex.Replace(title, @"\s+", " ").Trim();
-        SuspendedNumber.Text = number.Length == 0 ? string.Empty : "!" + number;
-        SuspendedNumber.Visibility = number.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var title = Regex.Replace(TaskData.Name, @"\s+", " ").Trim();
         SuspendedName.Text = title;
         SuspendedName.Visibility = title.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }

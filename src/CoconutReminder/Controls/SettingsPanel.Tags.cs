@@ -12,19 +12,11 @@ public partial class SettingsPanel
     private string? _editingTagKey;
     private bool _isUpdatingTagForm;
     private bool _tagKeyManuallyEdited;
-    private bool _tagFormUsingMrPreset;
     private bool _tagRemovedNoticeActive;
 
     private void ResetTagForm_Click(object sender, RoutedEventArgs e)
     {
         ResetTagFormToCreateMode();
-        RebuildTagManagerList();
-        TagLabelBox.Focus();
-    }
-
-    private void UseMrPreset_Click(object sender, RoutedEventArgs e)
-    {
-        ResetTagFormToCreateMode(TagStore.CreateMrMergePreset());
         RebuildTagManagerList();
         TagLabelBox.Focus();
     }
@@ -42,27 +34,26 @@ public partial class SettingsPanel
             TagFormModeText.Text = L.Get("Str_Settings_TagAddTitle");
             TagFormHintText.Text = _tagRemovedNoticeActive
                 ? L.Get("Str_Settings_TagRemovedHint")
-                : (_tagFormUsingMrPreset ? L.Get("Str_Settings_MrPresetHint") : L.Get("Str_Settings_SaveHint"));
+                : L.Get("Str_Settings_SaveHint");
             TagSaveButton.Content = L.Get("Str_Settings_AddTagButton");
         }
     }
 
-    private void ResetTagFormToCreateMode(UpsertTagRequest? preset = null)
+    private void ResetTagFormToCreateMode()
     {
         _editingTagKey = null;
-        _tagKeyManuallyEdited = preset is not null;
-        _tagFormUsingMrPreset = preset is not null;
+        _tagKeyManuallyEdited = false;
         _tagRemovedNoticeActive = false;
         _isUpdatingTagForm = true;
         try
         {
             RefreshTagFormLabels();
-            TagLabelBox.Text = preset?.Label ?? string.Empty;
-            TagKeyBox.Text = preset?.Key ?? string.Empty;
+            TagLabelBox.Clear();
+            TagKeyBox.Clear();
             TagKeyBox.IsReadOnly = false;
             TagKeyBox.Background = FreezeBrush("#F4EDE0");
-            TagColorBox.Text = preset?.Color ?? "#C97E6D";
-            TagHighlightRingCheckBox.IsChecked = preset?.HighlightRing ?? false;
+            TagColorBox.Text = "#C97E6D";
+            TagHighlightRingCheckBox.IsChecked = false;
             ClearTagFormError();
         }
         finally
@@ -77,7 +68,6 @@ public partial class SettingsPanel
     {
         _editingTagKey = tag.Key;
         _tagKeyManuallyEdited = true;
-        _tagFormUsingMrPreset = false;
         _tagRemovedNoticeActive = false;
         _isUpdatingTagForm = true;
         try
@@ -108,7 +98,6 @@ public partial class SettingsPanel
         {
             // A remote deletion should not discard a draft currently being edited.
             _editingTagKey = null;
-            _tagFormUsingMrPreset = false;
             _tagRemovedNoticeActive = true;
             TagKeyBox.IsReadOnly = false;
             TagKeyBox.Background = FreezeBrush("#F4EDE0");
@@ -122,8 +111,6 @@ public partial class SettingsPanel
         }
 
         TagManagerEmptyText.Visibility = tags.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        MrPresetButton.Visibility = _editingTagKey is null && !tags.Any(t => t.Key == TaskKindNormalizer.MrMerge)
-            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private Border BuildTagManagerRow(TagDefinition tag)

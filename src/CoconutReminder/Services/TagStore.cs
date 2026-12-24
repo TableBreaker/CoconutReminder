@@ -7,14 +7,6 @@ public sealed class TagStore
     public const int MaxKeyLength = 48;
     public const int MaxLabelLength = 32;
 
-    public static UpsertTagRequest CreateMrMergePreset() => new()
-    {
-        Key = TaskKindNormalizer.MrMerge,
-        Label = "MR",
-        Color = "#C97E6D",
-        HighlightRing = true
-    };
-
     private readonly PersistenceService _persistence;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly object _sync = new();
@@ -39,14 +31,7 @@ public sealed class TagStore
             return false;
         }
 
-        var trimmed = rawKey.Trim().ToLowerInvariant();
-        if (trimmed is "general" or "normal" or "default")
-        {
-            error = L.Get("Str_Error_TagKeyReserved");
-            return false;
-        }
-
-        var canonical = TaskKindNormalizer.Normalize(trimmed);
+        var canonical = TaskKindNormalizer.Normalize(rawKey);
         if (canonical == TaskKindNormalizer.General)
         {
             error = L.Get("Str_Error_TagKeyReserved");

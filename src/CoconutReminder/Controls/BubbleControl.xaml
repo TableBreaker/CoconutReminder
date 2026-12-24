@@ -175,19 +175,10 @@
                         TextElement.FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
                         TextElement.FontWeight="SemiBold"
                         RenderOptions.ClearTypeHint="Enabled">
-                <StackPanel Orientation="Horizontal"
-                            Height="15"
-                            HorizontalAlignment="Center">
-                    <Path x:Name="PauseIcon"
-                          Data="M0,0 H2 V8 H0 Z M4,0 H6 V8 H4 Z"
-                          VerticalAlignment="Center" />
-                    <TextBlock x:Name="SuspendedNumber"
-                               Margin="4,0,0,0"
-                               MaxWidth="40"
-                               VerticalAlignment="Center"
-                               FontSize="11"
-                               TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                <Path x:Name="PauseIcon"
+                      Data="M0,0 H2 V8 H0 Z M4,0 H6 V8 H4 Z"
+                      Margin="0,3,0,4"
+                      HorizontalAlignment="Center" />
                 <TextBlock x:Name="SuspendedName"
                            MaxWidth="54"
                            FontSize="10.5"
