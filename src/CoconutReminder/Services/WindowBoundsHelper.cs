@@ -143,6 +143,14 @@ public static class WindowBoundsHelper
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
 
+    [DllImport("user32.dll", EntryPoint = "IsWindowArranged", ExactSpelling = true)]
+    private static extern bool IsWindowArrangedNative(IntPtr hwnd);
+
+    // Windows Snap leaves WPF's WindowState at Normal, even for a full-height tile.
+    internal static bool IsWindowArranged(IntPtr hwnd) =>
+        hwnd != IntPtr.Zero && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) &&
+        IsWindowArrangedNative(hwnd);
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(
         IntPtr hWnd,

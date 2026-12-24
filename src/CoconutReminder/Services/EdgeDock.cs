@@ -1,15 +1,13 @@
 namespace CoconutReminder.Services;
 
-internal enum DockEdge { Left, Top, Right, Bottom }
-
 // Bounds and Strip are in virtual-screen pixels. Only the snap distance and grip size use DIPs.
-internal readonly record struct EdgeDock(DockEdge Edge, ScreenRect Bounds, ScreenRect Strip)
+internal readonly record struct EdgeDock(ScreenRect Bounds, ScreenRect Strip)
 {
     private const double SnapDistance = 12;
     private const double MaxOvershoot = 48;
     private const double StripThickness = 4;
 
-    internal static EdgeDock? Find(ScreenRect window, IReadOnlyList<MonitorWorkArea> monitors)
+    internal static EdgeDock? Find(ScreenRect window, IReadOnlyList<MonitorWorkArea> monitors, bool restoring = false)
     {
         window = new ScreenRect(Math.Round(window.Left), Math.Round(window.Top),
             Math.Round(window.Width), Math.Round(window.Height));
@@ -31,46 +29,26 @@ internal readonly record struct EdgeDock(DockEdge Edge, ScreenRect Bounds, Scree
         var work = target.PhysicalWorkArea;
         if (best == 0 || window.Width > work.Width || window.Height > work.Height) return null;
 
+        // Older versions saved side-by-side tiles as docked. A newly created HWND
+        // has lost the Snap flag, so ignore that stale hint only during startup.
+        if (restoring && window.Top == work.Top && window.Bottom == work.Bottom &&
+            (window.Left == work.Left || window.Right == work.Right)) return null;
+
         double sx = target.DpiScaleX > 0 ? target.DpiScaleX : 1;
         double sy = target.DpiScaleY > 0 ? target.DpiScaleY : 1;
-        (DockEdge Edge, double Gap)[] edges =
-        [
-            (DockEdge.Left, (window.Left - work.Left) / sx),
-            (DockEdge.Right, (work.Right - window.Right) / sx),
-            (DockEdge.Top, (window.Top - work.Top) / sy),
-            (DockEdge.Bottom, (work.Bottom - window.Bottom) / sy)
-        ];
-
-        // Allow dragging a title bar past the edge, but don't pull a window off a second screen.
+        // Only the top edge triggers docking. Keep the existing cross-monitor guard.
         double overshoot = overlappingMonitors > 1 ? SnapDistance : MaxOvershoot;
-        if (edges.Any(e => e.Gap < -overshoot)) return null;
-        var nearest = edges.MinBy(e => e.Gap <= SnapDistance ? Math.Abs(e.Gap) : double.PositiveInfinity);
-        if (nearest.Gap > SnapDistance) return null;
+        double topGap = (window.Top - work.Top) / sy;
+        if (topGap < -overshoot || topGap > SnapDistance) return null;
+        if (window.Left < work.Left - overshoot * sx || window.Right > work.Right + overshoot * sx)
+            return null;
 
         var bounds = window with
         {
-            Left = nearest.Edge switch
-            {
-                DockEdge.Left => work.Left,
-                DockEdge.Right => work.Right - window.Width,
-                _ => Math.Clamp(window.Left, work.Left, work.Right - window.Width)
-            },
-            Top = nearest.Edge switch
-            {
-                DockEdge.Top => work.Top,
-                DockEdge.Bottom => work.Bottom - window.Height,
-                _ => Math.Clamp(window.Top, work.Top, work.Bottom - window.Height)
-            }
+            Left = Math.Clamp(window.Left, work.Left, work.Right - window.Width),
+            Top = work.Top
         };
-        double stripWidth = Math.Max(1, Math.Round(StripThickness * sx));
         double stripHeight = Math.Max(1, Math.Round(StripThickness * sy));
-        var strip = nearest.Edge switch
-        {
-            DockEdge.Left => bounds with { Width = stripWidth },
-            DockEdge.Right => bounds with { Left = bounds.Right - stripWidth, Width = stripWidth },
-            DockEdge.Top => bounds with { Height = stripHeight },
-            _ => bounds with { Top = bounds.Bottom - stripHeight, Height = stripHeight }
-        };
-        return new EdgeDock(nearest.Edge, bounds, strip);
+        return new EdgeDock(bounds, bounds with { Height = stripHeight });
     }
 }

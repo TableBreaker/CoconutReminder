@@ -21,16 +21,32 @@ public partial class MainWindow
         _windowState.EdgeAutoHide = enabled;
         if (!enabled)
         {
-            RevealFromEdge();
-            _dock = null;
-            _windowState.EdgeDocked = false;
-            StopEdgeAutoHide();
+            ClearDock();
         }
         else
         {
             SnapToEdge();
         }
         PersistWindowState();
+    }
+
+    private void ClearDock()
+    {
+        _dock = null;
+        _windowState.EdgeDocked = false;
+        _edgeTimer.Stop();
+        RevealFromEdge();
+    }
+
+    internal bool YieldToWindowsSnap(bool isArranged)
+    {
+        if (!isArranged) return false;
+        if (_dock.HasValue || _windowState.EdgeDocked)
+        {
+            ClearDock();
+            ScheduleWindowStateSave();
+        }
+        return true;
     }
 
     // WindowChrome caption drags and DragMove from the board both run the native
@@ -51,7 +67,7 @@ public partial class MainWindow
                 break;
             case exitSizeMove:
                 _inSizeMove = false;
-                if (_moving || _dock.HasValue) OnUi(SnapToEdge);
+                if (_moving || _dock.HasValue) OnUi(() => SnapToEdge());
                 ScheduleWindowStateSave();
                 break;
             case displayChange:
@@ -62,12 +78,13 @@ public partial class MainWindow
         return IntPtr.Zero;
     }
 
-    private void SnapToEdge()
+    private void SnapToEdge(bool restoring = false)
     {
         if (_inSizeMove || WindowState != WindowState.Normal || !_windowState.EdgeAutoHide) return;
         var hwnd = new WindowInteropHelper(this).Handle;
+        if (YieldToWindowsSnap(WindowBoundsHelper.IsWindowArranged(hwnd))) return;
         if (!WindowBoundsHelper.TryGetWindowPhysicalRect(hwnd, out var bounds)) return;
-        _dock = EdgeDock.Find(bounds, WindowBoundsHelper.GetCurrentMonitors());
+        _dock = EdgeDock.Find(bounds, WindowBoundsHelper.GetCurrentMonitors(), restoring);
         if (_dock is { } dock && dock.Bounds != bounds &&
             !WindowBoundsHelper.ApplyWindowPhysicalBounds(hwnd, dock.Bounds))
             _dock = null;
@@ -78,10 +95,11 @@ public partial class MainWindow
 
     private void RefreshDockAfterBoundsChange()
     {
-        // Windows can also move a window via shortcuts or a DPI change.
-        if (_dock is { } dock && IsVisible && WindowState == WindowState.Normal &&
-            WindowBoundsHelper.TryGetWindowPhysicalRect(new WindowInteropHelper(this).Handle, out var bounds) &&
-            bounds != dock.Bounds)
+        // Snap can finish after the move loop exits, even without a change of bounds.
+        if (_dock is not { } dock || !IsVisible || WindowState != WindowState.Normal) return;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (YieldToWindowsSnap(WindowBoundsHelper.IsWindowArranged(hwnd))) return;
+        if (WindowBoundsHelper.TryGetWindowPhysicalRect(hwnd, out var bounds) && bounds != dock.Bounds)
             SnapToEdge();
     }
 
@@ -92,8 +110,10 @@ public partial class MainWindow
         // hidden states, but don't open a window explicitly minimized to the tray.
         if (!IsVisible)
         {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (YieldToWindowsSnap(WindowBoundsHelper.IsWindowArranged(hwnd))) return;
             var restored = WindowBoundsHelper.ClampToCurrentMonitors(_windowState);
-            WindowBoundsHelper.ApplyWindowPhysicalBounds(new WindowInteropHelper(this).Handle, restored.PhysicalBounds);
+            WindowBoundsHelper.ApplyWindowPhysicalBounds(hwnd, restored.PhysicalBounds);
         }
         SnapToEdge();
         if (_edgeStrip is null) return;

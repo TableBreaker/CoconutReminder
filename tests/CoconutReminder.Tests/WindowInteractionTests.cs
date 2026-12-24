@@ -20,13 +20,14 @@ public sealed class WindowInteractionTests
         private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("CoconutWindow_");
         public TaskStore Store { get; }
         public MainWindow Window { get; }
+        public WindowStateData State { get; } = new() { Topmost = false };
 
         public Fixture()
         {
             var persistence = new PersistenceService(new DataPaths(_dir.FullName));
             Store = new TaskStore(persistence);
             Window = new MainWindow(Store, new TagStore(persistence), new RepoStore(persistence),
-                persistence, new WindowStateData { Topmost = false }, 17890, true);
+                persistence, State, 17890, true);
         }
 
         public ArchiveDrawer History => Get<ArchiveDrawer>("History");
@@ -42,6 +43,23 @@ public sealed class WindowInteractionTests
             Window.AllowRealCloseAndClose();
             _dir.Delete(recursive: true);
         }
+    }
+
+    [STATestMethod]
+    public void WindowsSnap_ClearsDockWithoutDisablingFutureManualAutoHide()
+    {
+        using var f = new Fixture();
+        f.State.EdgeAutoHide = true;
+        f.State.EdgeDocked = true;
+
+        Assert.IsFalse(f.Window.YieldToWindowsSnap(isArranged: false));
+        Assert.IsTrue(f.State.EdgeDocked);
+        Assert.IsTrue(f.Window.YieldToWindowsSnap(isArranged: true));
+        Assert.IsFalse(f.State.EdgeDocked);
+        Assert.IsTrue(f.State.EdgeAutoHide);
+        Assert.IsTrue(f.Window.YieldToWindowsSnap(isArranged: true));
+        Assert.IsFalse(f.Window.YieldToWindowsSnap(isArranged: false));
+        Assert.IsFalse(f.State.EdgeDocked);
     }
 
     [STATestMethod]

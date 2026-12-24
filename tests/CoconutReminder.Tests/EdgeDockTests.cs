@@ -37,41 +37,57 @@ public sealed class EdgeDockTests
     }
 
     [TestMethod]
-    public void Snap_PreservesSizeAndPlacesStripInsideEachWorkAreaEdge()
+    public void Snap_OnlyTopTriggersAndPreservesWindowSize()
     {
-        Assert.AreEqual<EdgeDock?>(
-            new EdgeDock(DockEdge.Left, new(0, 150, 400, 660), new(0, 150, 4, 660)),
-            EdgeDock.Find(new(12, 150, 400, 660), [Primary]));
-        Assert.AreEqual<EdgeDock?>(
-            new EdgeDock(DockEdge.Right, new(1520, 150, 400, 660), new(1916, 150, 4, 660)),
-            EdgeDock.Find(new(1524, 150, 400, 660), [Primary]));
-        Assert.AreEqual<EdgeDock?>(
-            new EdgeDock(DockEdge.Top, new(300, 0, 400, 660), new(300, 0, 400, 4)),
-            EdgeDock.Find(new(300, -48, 400, 660), [Primary]));
-        Assert.AreEqual<EdgeDock?>(
-            new EdgeDock(DockEdge.Bottom, new(300, 380, 400, 660), new(300, 1036, 400, 4)),
-            EdgeDock.Find(new(300, 386, 400, 660), [Primary]));
+        var expected = new EdgeDock(new(300, 0, 400, 660), new(300, 0, 400, 4));
+        Assert.AreEqual<EdgeDock?>(expected, EdgeDock.Find(new(300, 12, 400, 660), [Primary]));
+        Assert.AreEqual<EdgeDock?>(expected, EdgeDock.Find(new(300, -48, 400, 660), [Primary]));
+        Assert.IsNull(EdgeDock.Find(new(300, 13, 400, 660), [Primary]));
+    }
+
+    [DataTestMethod]
+    [DataRow(0, 150)]
+    [DataRow(12, 150)]
+    [DataRow(1520, 150)]
+    [DataRow(1524, 150)]
+    [DataRow(300, 380)]
+    [DataRow(300, 386)]
+    [DataRow(0, 380)]
+    [DataRow(1520, 380)]
+    public void SidesBottomAndLowerCorners_DoNotDock(int left, int top)
+    {
+        Assert.IsNull(EdgeDock.Find(new(left, top, 400, 660), [Primary]));
     }
 
     [TestMethod]
-    public void Corner_ChoosesClosestEdgeAndClampsPerpendicularOvershoot()
+    public void TopCorners_AlwaysUseHorizontalStripAndClampOvershoot()
     {
+        var left = new EdgeDock(new(0, 0, 400, 660), new(0, 0, 400, 4));
+        Assert.AreEqual<EdgeDock?>(left, EdgeDock.Find(new(0, 0, 400, 660), [Primary]));
+        Assert.AreEqual<EdgeDock?>(left, EdgeDock.Find(new(-10, 3, 400, 660), [Primary]));
         Assert.AreEqual<EdgeDock?>(
-            new EdgeDock(DockEdge.Top, new(0, 0, 400, 660), new(0, 0, 400, 4)),
-            EdgeDock.Find(new(-10, 3, 400, 660), [Primary]));
-        Assert.AreEqual(DockEdge.Left, EdgeDock.Find(new(0, 0, 400, 660), [Primary])?.Edge);
+            new EdgeDock(new(1520, 0, 400, 660), new(1520, 0, 400, 4)),
+            EdgeDock.Find(new(1521, 12, 400, 660), [Primary]));
+    }
+
+    [TestMethod]
+    public void Top_UsesWorkAreaBelowTaskbar()
+    {
+        var monitor = new MonitorWorkArea(new(0, 40, 1920, 1040), 1, 1, true);
+        Assert.AreEqual<EdgeDock?>(
+            new EdgeDock(new(300, 40, 400, 660), new(300, 40, 400, 4)),
+            EdgeDock.Find(new(300, 52, 400, 660), [monitor]));
+        Assert.IsNull(EdgeDock.Find(new(0, 53, 400, 660), [monitor]));
     }
 
     [TestMethod]
     public void MixedDpi_UsesLargestOverlapForThresholdAndStripThickness()
     {
         Assert.AreEqual<EdgeDock?>(
-            new EdgeDock(DockEdge.Right, new(-500, 250, 500, 825), new(-5, 250, 5, 825)),
-            EdgeDock.Find(new(-485, 250, 500, 825), [Primary, Secondary]));
-        Assert.AreEqual<EdgeDock?>(
-            new EdgeDock(DockEdge.Left, new(-2560, 250, 500, 825), new(-2560, 250, 5, 825)),
-            EdgeDock.Find(new(-2545, 250, 500, 825), [Primary, Secondary]));
-        Assert.IsNull(EdgeDock.Find(new(-2544, 250, 500, 825), [Primary, Secondary]));
+            new EdgeDock(new(-500, 0, 500, 825), new(-500, 0, 500, 5)),
+            EdgeDock.Find(new(-485, 15, 500, 825), [Primary, Secondary]));
+        Assert.IsNull(EdgeDock.Find(new(-500, 16, 500, 825), [Primary, Secondary]));
+        Assert.IsNull(EdgeDock.Find(new(-2560, 250, 500, 825), [Primary, Secondary]));
     }
 
     [TestMethod]
@@ -79,6 +95,25 @@ public sealed class EdgeDockTests
     {
         Assert.IsNull(EdgeDock.Find(new(-484, 0, 500, 825), [Primary, Secondary]));
         Assert.IsNull(EdgeDock.Find(new(-200, 0, 400, 660), [Primary, Secondary]));
+        var above = new MonitorWorkArea(new(0, -1080, 1920, 1080), 1, 1, false);
+        Assert.IsNull(EdgeDock.Find(new(300, -13, 400, 660), [Primary, above]));
+        Assert.AreEqual<EdgeDock?>(
+            new EdgeDock(new(300, -1080, 400, 660), new(300, -1080, 400, 4)),
+            EdgeDock.Find(new(300, -1070, 400, 660), [Primary, above]));
+    }
+
+    [TestMethod]
+    public void Restore_IgnoresOldDockFlagForFullHeightSideTilesOnly()
+    {
+        var left = new MonitorWorkArea(new(-2560, 0, 2560, 1380), 1.25, 1.25, false);
+        var tile = new ScreenRect(-2560, 0, 902, 1380);
+        Assert.IsNull(EdgeDock.Find(tile, [left, Primary], restoring: true));
+        Assert.IsNull(EdgeDock.Find(new(960, 0, 960, 1040), [Primary], restoring: true));
+
+        // A new, deliberate top-edge drag can dock the same normal window.
+        Assert.IsNotNull(EdgeDock.Find(tile, [left, Primary]));
+        Assert.IsNotNull(EdgeDock.Find(tile with { Height = 825 }, [left, Primary], restoring: true));
+        Assert.IsNotNull(EdgeDock.Find(new(300, 0, 400, 1040), [Primary], restoring: true));
     }
 
     [TestMethod]

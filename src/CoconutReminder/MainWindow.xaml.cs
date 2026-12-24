@@ -209,7 +209,7 @@ public partial class MainWindow : Window
         _currentDpiScale = VisualTreeHelper.GetDpi(this);
         RefreshFiltersAndArchive();
         Board.Sync(_selectedRepo);
-        if (_windowState.EdgeDocked) SnapToEdge();
+        if (_windowState.EdgeDocked) SnapToEdge(restoring: true);
         UpdateEdgeTimer(explicitOpen: true);
         PersistWindowState();
     }

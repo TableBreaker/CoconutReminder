@@ -15,14 +15,13 @@ internal sealed class EdgeStrip : IDisposable
 
     internal EdgeStrip(EdgeDock dock, Action reveal)
     {
-        bool vertical = dock.Edge is DockEdge.Left or DockEdge.Right;
         var grip = new Border
         {
             Background = UiHelpers.FreezeBrush("#CCB89A"),
             Child = new Border
             {
-                Width = vertical ? 2 : 44,
-                Height = vertical ? 44 : 2,
+                Width = 44,
+                Height = 2,
                 CornerRadius = new CornerRadius(1),
                 Background = UiHelpers.FreezeBrush("#705941")
             }
