@@ -49,6 +49,8 @@ $files = [ordered]@{
     'docs/screenshots/en/archive.png' = (Join-Path $root 'docs\screenshots\en\archive.png')
     'examples/repos.example.json' = (Join-Path $root 'examples\repos.example.json')
     'examples/tags.example.json' = (Join-Path $root 'examples\tags.example.json')
+    'integrations/orca/orca-plugin.json' = (Join-Path $root 'integrations\orca\orca-plugin.json')
+    'integrations/orca/main.mjs' = (Join-Path $root 'integrations\orca\main.mjs')
     'integrations/taskhub.ps1' = (Join-Path $PSScriptRoot 'taskhub.ps1')
     'integrations/taskhub.cmd' = (Join-Path $PSScriptRoot 'taskhub.cmd')
 }

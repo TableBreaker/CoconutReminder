@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 2,
+  "id": "coconut-reminder",
+  "name": "CoconutReminder",
+  "version": "0.1.0",
+  "description": "Send agent state changes to the local CoconutReminder board on Windows.",
+  "engines": { "orca": ">=1.4.246" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "capabilities": [{ "kind": "agent:read" }],
+  "contributes": { "events": [{ "on": "agent.status.changed" }] }
+}

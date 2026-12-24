@@ -1,25 +1,15 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace CoconutReminder.Services;
 
-internal sealed class OrcaCliSource : IAgentSource
+internal static class OrcaCliSource
 {
-    public async IAsyncEnumerable<IReadOnlyList<AgentSession>> WatchAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        var command = new ProcessStartInfo("orca.exe", "agent list --environment local --json");
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
-        do
-        {
-            // Process.Start is synchronous. Keep it off the WPF dispatcher.
-            var sessions = await Task.Run(() => ReadAsync(command, cancellationToken), cancellationToken);
-            if (sessions.Count > 0) yield return sessions;
-        } while (await timer.WaitForNextTickAsync(cancellationToken));
-    }
+    // Only for discovery. The plugin event has no reliable native-chat title or Orca session ID.
+    internal static Task<IReadOnlyList<AgentSession>> SnapshotAsync(CancellationToken token) =>
+        Task.Run(() => ReadAsync(new ProcessStartInfo("orca.exe", "agent list --environment local --json"), token), token);
 
     internal static async Task<IReadOnlyList<AgentSession>> ReadAsync(
         ProcessStartInfo command, CancellationToken cancellationToken)
@@ -52,7 +42,7 @@ internal sealed class OrcaCliSource : IAgentSource
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or JsonException or InvalidOperationException)
         {
-            // Orca can be absent, offline or restarting. Retry on the next tick.
+            // Orca can be absent or restarting. A later event can trigger discovery again.
             return [];
         }
     }
@@ -61,7 +51,15 @@ internal sealed class OrcaCliSource : IAgentSource
     private sealed record Response(bool Ok, Result? Result);
     private sealed record Result(Row?[]? Agents);
     private sealed record Row(string? HostId, string? OrcaSessionId, string? Repo, string? Workspace,
-        string? Agent, string? Title, string? State, string? WorktreeId);
+        string? Agent, string? Title, string? State, string? WorktreeId, string? PaneKey, long? UpdatedAt);
+
+    internal static AgentState? ParseState(string? state) => state switch
+    {
+        "working" => AgentState.Working,
+        "blocked" or "waiting" => AgentState.Waiting,
+        "done" => AgentState.Done,
+        _ => null
+    };
 
     internal static async Task<IReadOnlyList<AgentSession>> ParseAsync(Stream stream, CancellationToken token)
     {
@@ -72,13 +70,7 @@ internal sealed class OrcaCliSource : IAgentSource
         foreach (var row in rows)
         {
             if (row?.HostId != "local" || string.IsNullOrWhiteSpace(row.OrcaSessionId)) continue;
-            AgentState? state = row.State switch
-            {
-                "working" => AgentState.Working,
-                "blocked" or "waiting" => AgentState.Waiting,
-                "done" => AgentState.Done,
-                _ => null
-            };
+            var state = ParseState(row.State);
             if (state is null) continue;
 
             var agent = string.IsNullOrWhiteSpace(row.Agent) ? "Agent" : row.Agent.Trim();
@@ -86,7 +78,8 @@ internal sealed class OrcaCliSource : IAgentSource
             // Local worktrees can have an "<id>::<absolute path>" key. Folder IDs may be opaque.
             var path = row.WorktreeId?.Split("::", 2)[^1];
             sessions.Add(new AgentSession($"orca:{row.HostId}:{row.OrcaSessionId}", repo,
-                agent, row.Title?.Trim(), state.Value, path != null && Path.IsPathFullyQualified(path) ? path : null));
+                agent, row.Title?.Trim(), state.Value, path != null && Path.IsPathFullyQualified(path) ? path : null,
+                row.PaneKey, row.UpdatedAt ?? 0));
         }
         return sessions;
     }

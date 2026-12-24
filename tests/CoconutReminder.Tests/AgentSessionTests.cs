@@ -30,7 +30,8 @@ public sealed class AgentSessionTests
         var sessions = await Parse("""
             {"ok":true,"result":{"agents":[
               {"hostId":"local","orcaSessionId":"a","kind":"chat","agent":"codex","state":"working",
-               "workspace":"release","repo":"client","title":"检查资源","lastAssistantMessage":"private"},
+               "workspace":"release","repo":"client","title":"检查资源","lastAssistantMessage":"private",
+               "paneKey":"pane-1","updatedAt":12345},
               {"hostId":"local","orcaSessionId":"b","agent":"grok","state":"waiting","workspace":"effect"},
               {"hostId":"local","orcaSessionId":"c","state":"blocked"},
               {"hostId":"local","orcaSessionId":"d","state":"done"},
@@ -41,7 +42,8 @@ public sealed class AgentSessionTests
             """);
 
         Assert.AreEqual(4, sessions.Count);
-        Assert.AreEqual(new AgentSession("orca:local:a", "client", "codex", "检查资源", AgentState.Working), sessions[0]);
+        Assert.AreEqual(new AgentSession("orca:local:a", "client", "codex", "检查资源", AgentState.Working,
+            SourceHandle: "pane-1", SourceTimestamp: 12345), sessions[0]);
         Assert.AreEqual("effect", sessions[1].Repo);
         Assert.AreEqual(AgentState.Waiting, sessions[1].State);
         Assert.AreEqual(AgentState.Waiting, sessions[2].State);

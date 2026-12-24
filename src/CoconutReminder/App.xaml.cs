@@ -128,7 +128,7 @@ public partial class App : WpfApplication
         _store.TaskCompleted += _ => Dispatcher.BeginInvoke(RefreshTrayState);
         L.LanguageChanged += OnLanguageChanged;
 
-        _agentWatch = WatchAgentsAsync(new OrcaCliSource(), repoStore, _agentStop.Token);
+        _agentWatch = WatchAgentsAsync(new OrcaPluginSource(), repoStore, _agentStop.Token);
         if (!startInTray) GetOrCreateWindow().Show();
         RefreshTrayState();
         if (apiHelpProvider is not null)

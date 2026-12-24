@@ -4,7 +4,7 @@
 
 # CoconutReminder
 
-**See local Orca sessions on your Windows desktop.** CoconutReminder checks Orca every three seconds. Each active session gets a bubble with its project, agent, title, and elapsed time since first observed. You can also add tasks manually.
+**See local Orca sessions on your Windows desktop.** The Orca plugin sends state changes to the board. Each active session gets a bubble with its project, agent, title, and elapsed time since first observed. You can also add tasks manually.
 
 **Get Started** — Extract the Windows x64 release ZIP and double-click `CoconutReminder.exe`. The self-contained .NET 10 runtime is bundled, and the app keeps receiving updates when minimized to the system tray. Both English and Simplified Chinese are built in (auto-detected from Windows, switchable live in Settings or the tray menu).
 
@@ -16,11 +16,21 @@ Screenshots use sample projects and tasks. Click any image to view full size.
 
 ## View Orca sessions
 
-Start Orca and check that `orca agent list --environment local --json` works in PowerShell. CoconutReminder starts polling at launch and keeps polling in the tray. No agent skill or reporting instructions are required.
+Start Orca locally and make sure PowerShell can find `orca.exe`. Install the bundled plugin from the extracted release or the source root. Tested on Orca 1.4.321.
 
-- A `working` session appears on the first poll that sees it. Both `blocked` and `waiting` show a waiting state. The same bubble stays in place when work resumes.
+```powershell
+$plugin = (Resolve-Path .\integrations\orca).Path
+orca plugin install $plugin --environment local
+```
+
+On first install, Orca lists the requested access and the approval command. Review the source before running the command with `--approve`. This Node worker runs with your user account's access. It requests `agent:read` and forwards only a pane key, state, and timestamp through a Windows named pipe. No changes to agent rules, skills, or hooks are required.
+
+Start `CoconutReminder.exe`. The app uses the local CLI to look up session IDs, titles, and projects on startup, when the plugin reconnects, and when a new active pane appears. Known sessions receive plugin events directly. There is no scheduled CLI polling.
+
+- A `working` session appears immediately. Both `blocked` and `waiting` show a waiting state. The same bubble stays in place when work resumes.
 - A `done` session disappears. Session bubbles stay in memory, generate no notifications, and never enter the task archive. Elapsed time starts over after a restart.
-- A failed poll or a missing row leaves the last known state intact. Sessions that start and finish between polls may go unseen. Manual tasks still work when Orca is unavailable.
+- A failed lookup or missing row leaves the last known state intact. Without the plugin, the startup snapshot receives no live updates. Only one board instance can receive events at a time.
+- Check `local.coconut-reminder` with `orca plugin list --environment local`. An idle worker wakes on the next event. Remove it with `orca plugin uninstall local.coconut-reminder --environment local`. Manual tasks work independently of the plugin.
 
 If you used an earlier version, you can remove the old `coconut-reminder` skill and reporting instructions. External task registration has been removed.
 
@@ -104,6 +114,8 @@ Install the .NET 10 SDK on Windows and run from the repository root in PowerShel
 ```powershell
 dotnet build CoconutReminder.sln -c Release
 dotnet test CoconutReminder.sln -c Release
+orca plugin validate .\integrations\orca
+orca plugin test .\integrations\orca
 .\scripts\publish.ps1
 ```
 
@@ -116,7 +128,7 @@ To refresh bundled docs/scripts without rebuilding the EXE, run `.\scripts\publi
 | Module | Responsibility |
 | --- | --- |
 | `App` | Single-instance guard, system tray, auto-start, local API, startup recovery, and graceful exit; defers window creation on tray-only login |
-| `OrcaCliSource`, `AgentSessions` | Read session changes through `IAgentSource` and update read-only, in-memory bubbles by session ID. |
+| `OrcaPluginSource`, `OrcaCliSource`, `AgentSessions` | Receive state changes through `IAgentSource`, look up session metadata on demand, and update read-only, in-memory bubbles. |
 | `MainWindow`, `ProjectFilters` | Window bounds and DPI, project filters, overlay toggles, store subscriptions, and UI thread marshaling |
 | `BubbleBoard`, `FramePacer` | Bubble display, hover cards, and positioning. The board updates on each WPF frame independently of the physics rate and pauses when hidden, minimized, or empty. |
 | `BubblePhysicsEngine`, `BubblePhysicsWorld` | [Box2D.NET](THIRD-PARTY-NOTICES.md) simulates bubble drift and collisions at 60 Hz, with brief increases to 240 Hz for fast collisions. |

@@ -11,7 +11,7 @@ internal interface IAgentSource
 
 internal enum AgentState { Working, Waiting, Done }
 internal sealed record AgentSession(string Key, string? Repo, string Agent, string? Title, AgentState State,
-    string? WorkingDirectory = null);
+    string? WorkingDirectory = null, string? SourceHandle = null, long SourceTimestamp = 0);
 
 // Only the board sees these transient items. They never enter TaskStore or its archive.
 internal sealed class AgentSessions

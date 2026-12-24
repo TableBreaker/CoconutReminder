@@ -4,7 +4,7 @@
 
 # CoconutReminder
 
-**在 Windows 桌面查看本机 Orca 会话。** CoconutReminder 每 3 秒读取一次状态。每个活跃会话显示一个气泡，包含项目、Agent、标题和从首次观测起的时长。你也可以手动添加任务。
+**在 Windows 桌面查看本机 Orca 会话。** Orca 插件推送工作和等待状态。每个活跃会话显示一个气泡，包含项目、Agent、标题和从首次观测起的时长。你也可以手动添加任务。
 
 **开始使用**　解压 Windows x64 发行包，双击 `CoconutReminder.exe`。程序自带 .NET 10 运行时，最小化到托盘后仍能接收更新。内置简体中文与英文界面（默认跟随 Windows 系统语言，可在配置面板或托盘菜单中实时切换）。
 
@@ -16,11 +16,21 @@
 
 ## 查看 Orca 会话
 
-启动 Orca，确认 PowerShell 可以执行 `orca agent list --environment local --json`。CoconutReminder 启动后自动轮询，最小化到托盘后仍会更新。无需给 Agent 安装 Skill 或添加上报规则。
+启动本机 Orca，确认 PowerShell 能找到 `orca.exe`。在解压目录或源码根目录中安装随附插件（在 Orca 1.4.321 上验证）。
+
+```powershell
+$plugin = (Resolve-Path .\integrations\orca).Path
+orca plugin install $plugin --environment local
+```
+
+Orca 首次安装时会列出权限和审批命令。确认来源后，执行其提供的带 `--approve` 的命令。插件以当前用户权限运行 Node Worker，申请 `agent:read`，只通过 Windows 命名管道传递窗格标识、状态和时间戳。无需修改 Agent 的规则、Skill 或 Hooks。
+
+启动 `CoconutReminder.exe`。程序在启动、插件重新连接、发现未知的活跃窗格时调用本机 CLI 获取会话标识、标题和项目。已识别会话的变化直接来自插件，无定时 CLI 轮询。
 
 - 首次看到 `working` 就显示气泡。`blocked` 和 `waiting` 显示为等待，恢复工作后沿用同一个气泡。
 - 收到 `done` 后收起气泡。会话只保存在内存中，不写入任务归档，不弹出通知。重启后从首次观测重新计时。
-- 查询失败或会话临时缺失时保留上次状态。两次轮询之间开始并结束的会话可能不会显示。Orca 不可用时仍可手动管理任务。
+- 查询失败或会话临时缺失时保留上次状态。未安装或停用插件时，启动快照不会持续更新。每次只运行一个接收事件的看板实例。
+- 用 `orca plugin list --environment local` 检查 `local.coconut-reminder`。空闲时 Worker 可以休眠，下次事件会唤醒它。卸载可执行 `orca plugin uninstall local.coconut-reminder --environment local`。手动任务不依赖插件。
 
 旧版使用者可以移除之前安装的 `coconut-reminder` Skill 和强制上报规则。新版已移除外部任务注册入口。
 
@@ -38,7 +48,7 @@
 顶栏从左到右依次为置顶、配置、添加任务、最小化、最大化或还原、退出。拖动标题栏移动窗口，拖动边缘调整大小，双击标题栏切换最大化。
 
 - **贴顶自动隐藏** 默认开启。把窗口拖到屏幕工作区顶部附近松手，移开鼠标后窗口会收成一条横向细线。悬停在细线上即可展开，向下拖离顶部即可解除吸附。使用 Windows 分屏布局时，即使窗口顶部贴边也会保持展开。仅靠近左右两侧或底部不会触发隐藏。添加任务、配置和查看归档时窗口保持展开。可在托盘右键菜单中关闭此功能。
-- **最小化（−）** 会收进系统托盘，程序继续轮询 Orca。单击托盘图标可显示或隐藏窗口。
+- **最小化（−）** 会收进系统托盘，程序继续接收 Orca 事件。单击托盘图标可显示或隐藏窗口。
 - **退出（×）** 会关闭程序并停止本地接口。也可以右键托盘图标选择「退出」。
 - **开机自启动** 默认关闭。在托盘右键菜单中开启后，登录 Windows 时仅显示托盘图标。该菜单也能复制 API 地址、打开配置目录和切换语言。
 - **界面语言** 默认跟随系统语言（简体中文 / English），可在配置面板底部或托盘右键菜单中即时切换，无需重启。
@@ -104,6 +114,8 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:17890/api/tasks?state=active'
 ```powershell
 dotnet build CoconutReminder.sln -c Release
 dotnet test CoconutReminder.sln -c Release
+orca plugin validate .\integrations\orca
+orca plugin test .\integrations\orca
 .\scripts\publish.ps1
 ```
 
@@ -116,7 +128,7 @@ dotnet test CoconutReminder.sln -c Release
 | 模块 | 职责 |
 | --- | --- |
 | `App` | 单实例、托盘、自启、本地 API、启动恢复与退出。登录启动时延迟创建窗口 |
-| `OrcaCliSource`、`AgentSessions` | 通过 `IAgentSource` 读取会话变化，按会话 ID 更新内存中的只读气泡 |
+| `OrcaPluginSource`、`OrcaCliSource`、`AgentSessions` | 通过 `IAgentSource` 接收状态事件，按需补充会话信息并更新内存中的只读气泡 |
 | `MainWindow`、`ProjectFilters` | 窗口尺寸和 DPI、项目筛选、弹层切换、订阅 Store 事件并调度到界面线程 |
 | `BubbleBoard`、`FramePacer` | 气泡展示、悬停卡和位置调整。画面跟随 WPF 渲染时钟逐帧更新，独立于物理模拟频率。窗口隐藏、最小化或画布为空时暂停更新 |
 | `BubblePhysicsEngine`、`BubblePhysicsWorld` | 使用 [Box2D.NET](THIRD-PARTY-NOTICES.md) 模拟气泡漂浮和碰撞，日常频率为 60 Hz，高速碰撞时可短暂提升至 240 Hz |
