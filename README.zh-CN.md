@@ -29,3 +29,21 @@ CoconutReminder 把本机 Orca 会话和手动任务显示为 Windows 桌面上�
 - **管理手动任务**　悬停在气泡上可挂起、恢复、完成归档或标记失败。点击底部「已归档」搜索历史记录。
 - **整理看板**　点击项目名筛选，拖动气泡调整位置。在「配置管理」里可以设置项目颜色和标签。
 - **让看板随手可用**　点击图钉将窗口置顶，或拖到屏幕顶部让它自动隐藏。鼠标移到顶部细线上即可展开。最小化到托盘后，会话仍会更新。
+
+## 命令行管理任务
+
+在解压目录打开 PowerShell，运行以下命令。保留示例中的管道，让 PowerShell 等待桌面程序执行完毕并获取退出码。
+
+```powershell
+$task = .\CoconutReminder.exe add "检查构建结果" --repo demo --kind review --json | ConvertFrom-Json
+.\CoconutReminder.exe list --repo demo | Out-Host
+.\CoconutReminder.exe update $task.id --progress 80 --detail "正在核对日志" | Out-Host
+.\CoconutReminder.exe done $task.id | Out-Host
+.\CoconutReminder.exe --help | Out-Host
+```
+
+- `list` 默认只列出活动任务。用 `--state archived` 查看归档，或用 `--state all` 查看全部。Orca 会话气泡不参与这些命令。
+- 用 `suspend`、`resume` 挂起或恢复任务，用 `done`、`fail`、`cancel` 归档任务。以上命令和 `update` 都需要活动任务的完整 ID。
+- `--json` 让 `list` 输出数组，其他任务命令输出单个对象。退出码 `0` 表示成功，`1` 表示操作失败，`2` 表示参数错误。错误信息写入标准错误流。
+
+看板运行时，命令通过当前用户的命名管道更新看板，无需打开窗口。看板关闭时，命令直接读写本地数据并退出。使用自定义数据目录时，给看板和命令传入相同的 `--data-dir <路径>`。升级前请先从托盘退出旧版。新版已移除本地 HTTP 接口和 `taskhub` 脚本。

@@ -311,7 +311,7 @@ public partial class ArchiveDrawer : System.Windows.Controls.UserControl
         var metaParts = new List<string>
         {
             TaskItem.FormatDuration(item.GetDuration()),
-            string.IsNullOrWhiteSpace(item.Source) ? "api" : item.Source,
+            string.IsNullOrWhiteSpace(item.Source) ? "manual" : item.Source,
             completedLocal.Date == DateTime.Today ? completedLocal.ToString("HH:mm") : completedLocal.ToString("MM-dd HH:mm")
         };
         if (!string.IsNullOrWhiteSpace(item.Detail))

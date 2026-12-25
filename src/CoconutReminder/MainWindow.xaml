@@ -126,11 +126,6 @@
                             </StackPanel>
                             <Image Source="/CoconutReminder;component/Assets/coconut.png" Width="19" Height="19"
                                    Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality" />
-                            <Border x:Name="ApiErrorBadge" DockPanel.Dock="Right" Background="#F3E2DE" CornerRadius="6"
-                                    Padding="5,3" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
-                                    WindowChrome.IsHitTestVisibleInChrome="True">
-                                <TextBlock Text="{DynamicResource Str_Header_ApiOffline}" FontSize="10.5" Foreground="#8F4437" />
-                            </Border>
                             <TextBlock x:Name="AppTitle" Text="CoconutReminder" ToolTip="CoconutReminder" SizeChanged="AppTitle_SizeChanged"
                                        FontSize="13" FontWeight="SemiBold"
                                        Foreground="#3B312B" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

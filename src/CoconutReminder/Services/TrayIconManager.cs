@@ -21,14 +21,10 @@ public sealed class TrayIconManager : IDisposable
     private readonly ToolStripMenuItem _langAutoItem;
     private readonly ToolStripMenuItem _langZhItem;
     private readonly ToolStripMenuItem _langEnItem;
-    private readonly ToolStripMenuItem _copyApiItem;
-    private readonly ToolStripMenuItem? _apiHelpItem;
     private readonly ToolStripMenuItem _openDataItem;
     private readonly ToolStripMenuItem _exitItem;
     private readonly Icon _trayIcon;
-    private readonly int _port;
     private readonly bool _canAutoStart;
-    private readonly Func<string>? _apiHelpProvider;
     private int _lastActiveCount;
     private long _lastDoubleClickTicks;
     private bool _disposed;
@@ -40,15 +36,12 @@ public sealed class TrayIconManager : IDisposable
     public event Action<bool>? EdgeAutoHideToggled;
     public event Action<bool>? AutoStartToggled;
     public event Action<string>? LanguageSelected;
-    public event Action? CopyApiUrlRequested;
     public event Action? OpenDataDirRequested;
     public event Action? ExitRequested;
 
-    public TrayIconManager(int port, bool canAutoStart, Func<string>? apiHelpProvider)
+    public TrayIconManager(bool canAutoStart)
     {
-        _port = port;
         _canAutoStart = canAutoStart;
-        _apiHelpProvider = apiHelpProvider;
         _trayIcon = LoadCoconutTrayIcon();
 
         var menu = new ContextMenuStrip();
@@ -79,9 +72,6 @@ public sealed class TrayIconManager : IDisposable
         _languageMenuItem.DropDownItems.Add(_langZhItem);
         _languageMenuItem.DropDownItems.Add(_langEnItem);
 
-        _copyApiItem = new ToolStripMenuItem { Enabled = apiHelpProvider is null };
-        _copyApiItem.Click += (_, _) => CopyApiUrlRequested?.Invoke();
-
         _openDataItem = new ToolStripMenuItem();
         _openDataItem.Click += (_, _) => OpenDataDirRequested?.Invoke();
 
@@ -95,18 +85,6 @@ public sealed class TrayIconManager : IDisposable
         menu.Items.Add(_autoStartItem);
         menu.Items.Add(_languageMenuItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(_copyApiItem);
-        if (apiHelpProvider is not null)
-        {
-            var helpProvider = apiHelpProvider;
-            _apiHelpItem = new ToolStripMenuItem();
-            _apiHelpItem.Click += (_, _) => MessageBox.Show(
-                helpProvider(),
-                L.Get("Str_Tray_ApiHelpDialogTitle"),
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
-            menu.Items.Add(_apiHelpItem);
-        }
         menu.Items.Add(_openDataItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_exitItem);
@@ -173,11 +151,6 @@ public sealed class TrayIconManager : IDisposable
         _langZhItem.Checked = pref == AppLanguage.ZhCn;
         _langEnItem.Checked = pref == AppLanguage.EnUs;
 
-        _copyApiItem.Text = L.Format("Str_Tray_CopyApiUrl", _port);
-        if (_apiHelpItem is not null)
-        {
-            _apiHelpItem.Text = L.Get("Str_Tray_ApiHelpItem");
-        }
         _openDataItem.Text = L.Get("Str_Tray_OpenDataDir");
         _exitItem.Text = L.Get("Str_Tray_Exit");
 
@@ -200,9 +173,7 @@ public sealed class TrayIconManager : IDisposable
 
     private void UpdateTooltip(int activeCount)
     {
-        var title = _apiHelpProvider is null
-            ? "CoconutReminder"
-            : L.Format("Str_Tray_ApiNotStartedTitle", _port);
+        const string title = "CoconutReminder";
         var tooltip = activeCount > 0
             ? L.Format("Str_Tray_TooltipActive", title, activeCount)
             : L.Format("Str_Tray_TooltipIdle", title);

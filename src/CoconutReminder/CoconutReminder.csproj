@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <StartupObject>CoconutReminder.Program</StartupObject>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,15 +15,14 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <AssemblyName>CoconutReminder</AssemblyName>
     <RootNamespace>CoconutReminder</RootNamespace>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <Company>CoconutReminder</Company>
     <Product>CoconutReminder</Product>
-    <Description>CoconutReminder — Local Windows WPF desktop task bubble reminder widget with embedded HTTP API</Description>
+    <Description>CoconutReminder — Windows desktop task board and command-line task manager</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Box2D.NET" Version="3.1.654" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
     <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.11" />

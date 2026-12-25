@@ -29,3 +29,21 @@ Extract the Windows x64 ZIP and double-click `CoconutReminder.exe`. You can mana
 - **Manage personal tasks.** Hover over a bubble to suspend, resume, complete, or mark the task as failed. Click **Archived** at the bottom to search past tasks.
 - **Organize the board.** Click a project name to filter the board. Drag bubbles to rearrange them. Customize project colors and tags in **Settings**.
 - **Keep the board handy.** Click the pin to keep the window on top, or drag it to the top of the screen to auto-hide it. Hover over the thin strip to bring it back. Sessions keep updating in the system tray.
+
+## Manage tasks from the command line
+
+Open PowerShell in the extracted folder. Keep the pipelines in these examples so PowerShell waits for the desktop executable and captures its exit code.
+
+```powershell
+$task = .\CoconutReminder.exe add "Check the build" --repo demo --kind review --json | ConvertFrom-Json
+.\CoconutReminder.exe list --repo demo | Out-Host
+.\CoconutReminder.exe update $task.id --progress 80 --detail "Checking logs" | Out-Host
+.\CoconutReminder.exe done $task.id | Out-Host
+.\CoconutReminder.exe --help | Out-Host
+```
+
+- `list` shows active tasks by default. Use `--state archived` to see the archive or `--state all` for both. These commands exclude Orca sessions.
+- Use `suspend` and `resume` to pause or resume a task. Archive it with `done`, `fail`, or `cancel`. These commands and `update` require the full ID of an active task.
+- With `--json`, `list` returns an array and other task commands return a single object. Exit codes are `0` for success, `1` for an operation that failed, and `2` for invalid arguments. Errors go to stderr.
+
+Commands update the running board over a named pipe for the current user without opening a window. When the board is closed, commands read or write local data and exit. If you use a custom data folder, pass the same `--data-dir <path>` to the board and CLI. Exit any older version from the tray before upgrading. This version removes the local HTTP API and the `taskhub` scripts.

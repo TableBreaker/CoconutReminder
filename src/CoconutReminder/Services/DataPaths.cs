@@ -8,11 +8,6 @@ public sealed class DataPaths
     public const string LegacyCoconutDataDirEnvVar = "COCONUT_DATA_DIR";
     public const string LegacyRepoBubblesDataDirEnvVar = "REPO_BUBBLES_DATA_DIR";
 
-    public const string PortEnvVar = "COCONUT_REMINDER_PORT";
-    public const string LegacyCoconutPortEnvVar = "COCONUT_PORT";
-    public const string LegacyRepoBubblesPortEnvVar = "REPO_BUBBLES_PORT";
-    public const int DefaultPort = 17890;
-
     public const string AppFolderName = "CoconutReminder";
     public string DataDirectory { get; }
     public bool IsDefaultDirectory { get; }
@@ -59,46 +54,5 @@ public sealed class DataPaths
     public void EnsureDirectoryExists()
     {
         Directory.CreateDirectory(DataDirectory);
-    }
-
-    public static int ResolvePort(int? overridePort = null, Func<string, string?>? getEnv = null)
-    {
-        if (overridePort is >= 0 and <= 65535)
-        {
-            return overridePort.Value;
-        }
-
-        var envLookup = getEnv ?? Environment.GetEnvironmentVariable;
-
-        if (TryParsePort(envLookup(PortEnvVar), out var primaryPort))
-        {
-            return primaryPort;
-        }
-
-        if (TryParsePort(envLookup(LegacyCoconutPortEnvVar), out var coconutPort))
-        {
-            return coconutPort;
-        }
-
-        if (TryParsePort(envLookup(LegacyRepoBubblesPortEnvVar), out var legacyPort))
-        {
-            return legacyPort;
-        }
-
-        return DefaultPort;
-    }
-
-    private static bool TryParsePort(string? raw, out int port)
-    {
-        if (!string.IsNullOrWhiteSpace(raw) &&
-            int.TryParse(raw.Trim(), out var parsed) &&
-            parsed is >= 1 and <= 65535)
-        {
-            port = parsed;
-            return true;
-        }
-
-        port = 0;
-        return false;
     }
 }

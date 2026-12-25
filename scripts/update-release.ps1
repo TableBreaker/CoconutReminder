@@ -168,14 +168,14 @@ function Sync-AutoStartRegistry {
         return [PSCustomObject]@{ Status = 'NotEnabled'; Value = $null }
     }
 
-    $pattern = '^(?:"(?<exe>[^"]+)"|(?<exe>[^\s"]+))\s+--autostart(?<port>\s+--port(?:=|\s+)[0-9]{1,5})?$'
+    $pattern = '^(?:"(?<exe>[^"]+)"|(?<exe>[^\s"]+))\s+--autostart(?:\s+--port(?:=|\s+)(?<port>[0-9]{1,5}))?$'
     $match = [regex]::Match($currentValue.Trim(), $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
-    if (-not $match.Success -or ([System.IO.Path]::GetFileName($match.Groups['exe'].Value) -ine 'CoconutReminder.exe')) {
+    if (-not $match.Success -or ([System.IO.Path]::GetFileName($match.Groups['exe'].Value) -ine 'CoconutReminder.exe') -or
+        ($match.Groups['port'].Success -and [int]$match.Groups['port'].Value -gt 65535)) {
         return [PSCustomObject]@{ Status = 'SkippedUnmanaged'; Value = $currentValue }
     }
 
-    $portSuffix = $match.Groups['port'].Value
-    $desired = "`"$([System.IO.Path]::GetFullPath($ExePath))`" --autostart$portSuffix"
+    $desired = "`"$([System.IO.Path]::GetFullPath($ExePath))`" --autostart"
     if ($currentValue -ieq $desired) {
         return [PSCustomObject]@{ Status = 'Unchanged'; Value = $desired }
     }

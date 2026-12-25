@@ -5,7 +5,6 @@ using System.Windows;
 using CoconutReminder.Models;
 using CoconutReminder.Services;
 using WpfApplication = System.Windows.Application;
-using WpfClipboard = System.Windows.Clipboard;
 
 namespace CoconutReminder;
 
@@ -18,7 +17,7 @@ public partial class App : WpfApplication
     private readonly CancellationTokenSource _agentStop = new();
     private Task? _agentWatch;
     private ProcessWatchdog? _watchdog;
-    private LocalApiServer? _apiServer;
+    private TaskCommandPipe? _commands;
     private AutoStartManager? _autoStart;
     private bool _autoStartEnabled;
     private TrayIconManager? _tray;
@@ -26,19 +25,20 @@ public partial class App : WpfApplication
     private WindowStateData _windowState = new();
     private bool _isShuttingDown;
 
-    protected override async void OnStartup(StartupEventArgs e)
+    internal string? DataDirectory { get; init; }
+    internal bool StartInTray { get; init; }
+
+    protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        ParseCliArgs(e.Args, out var cliDataDir, out var cliPort, out var startInTray);
-
-        var dataPaths = new DataPaths(cliDataDir);
+        var dataPaths = new DataPaths(DataDirectory);
 
         // Single-instance guard scoped to data directory
         _singleInstance = new SingleInstanceManager(dataPaths.DataDirectory);
         if (!_singleInstance.IsPrimaryInstance)
         {
-            if (!startInTray) _singleInstance.SignalPrimaryInstance();
+            if (!StartInTray) _singleInstance.SignalPrimaryInstance();
             _singleInstance.Dispose();
             Shutdown(0);
             return;
@@ -60,19 +60,6 @@ public partial class App : WpfApplication
         var tagStore = new TagStore(_persistence);
         tagStore.LoadFromDisk();
 
-        int port = DataPaths.ResolvePort(cliPort);
-        _apiServer = new LocalApiServer(_store, port, tagStore, repoStore);
-        try
-        {
-            await _apiServer.StartAsync();
-        }
-        catch when (_apiServer.LastError is not null)
-        {
-            // The board still works offline. Surface the failure and recovery steps in the tray.
-        }
-
-        int boundPort = _apiServer.BoundPort > 0 ? _apiServer.BoundPort : port;
-
         _watchdog = new ProcessWatchdog(_store, TimeSpan.FromSeconds(10));
         _watchdog.Start();
 
@@ -82,8 +69,7 @@ public partial class App : WpfApplication
         {
             if (_mainWindow is null)
             {
-                _mainWindow = new MainWindow(_store, tagStore, repoStore, _persistence, _windowState,
-                    boundPort, _apiServer.IsRunning, _apiServer.LastError);
+                _mainWindow = new MainWindow(_store, tagStore, repoStore, _persistence, _windowState);
                 _mainWindow.SetAgentTasks(_agents.Active);
                 _mainWindow.TopmostChangedByUi += RefreshTrayState;
                 _mainWindow.LanguageSelected += ChangeLanguage;
@@ -93,18 +79,13 @@ public partial class App : WpfApplication
             return _mainWindow;
         }
 
-        Func<string>? apiHelpProvider = _apiServer.IsRunning
-            ? null
-            : () => BuildApiHelp(dataPaths, port, _apiServer.LastError);
-        _tray = new TrayIconManager(boundPort, dataPaths.IsDefaultDirectory, apiHelpProvider);
-        int? autoStartPort = cliPort ?? (port == DataPaths.DefaultPort ? null : port);
+        _tray = new TrayIconManager(dataPaths.IsDefaultDirectory);
         if (dataPaths.IsDefaultDirectory)
         {
             _autoStart = new AutoStartManager();
             try
             {
-                _autoStartEnabled = _autoStart.EnsureFirstRunAutoStartForReleaseExe(
-                    _windowState, _persistence, port: autoStartPort);
+                _autoStartEnabled = _autoStart.EnsureFirstRunAutoStartForReleaseExe(_windowState, _persistence);
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
             {
@@ -112,7 +93,7 @@ public partial class App : WpfApplication
             }
         }
 
-        WireTrayAndEvents(dataPaths, autoStartPort, GetOrCreateWindow);
+        WireTrayAndEvents(dataPaths, GetOrCreateWindow);
 
         _singleInstance.StartListening(() =>
         {
@@ -128,16 +109,10 @@ public partial class App : WpfApplication
         _store.TaskCompleted += _ => Dispatcher.BeginInvoke(RefreshTrayState);
         L.LanguageChanged += OnLanguageChanged;
 
+        _commands = new TaskCommandPipe(_singleInstance.CommandPipeName, _store);
         _agentWatch = WatchAgentsAsync(new OrcaPluginSource(), repoStore, _agentStop.Token);
-        if (!startInTray) GetOrCreateWindow().Show();
+        if (!StartInTray) GetOrCreateWindow().Show();
         RefreshTrayState();
-        if (apiHelpProvider is not null)
-        {
-            _tray.ShowBalloon(
-                L.Format("Str_App_ApiNotStartedBalloonTitle", port),
-                L.Get("Str_App_ApiNotStartedBalloonBody"),
-                System.Windows.Forms.ToolTipIcon.Warning);
-        }
     }
 
     private async Task WatchAgentsAsync(IAgentSource source, RepoStore repos, CancellationToken token)
@@ -173,54 +148,7 @@ public partial class App : WpfApplication
         });
     }
 
-    private static string BuildApiHelp(DataPaths dataPaths, int port, string? error)
-    {
-        static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
-        string exe = Environment.ProcessPath ?? "CoconutReminder.exe";
-        string dataArg = dataPaths.IsDefaultDirectory ? "" : $" --data-dir {Quote(dataPaths.DataDirectory)}";
-        int alternatePort = port == 17891 ? 17892 : 17891;
-        return L.Format("Str_App_ApiHelpBody", port, error ?? string.Empty, Quote(exe), dataArg, alternatePort);
-    }
-
-    private static void ParseCliArgs(string[] args, out string? dataDir, out int? port, out bool startInTray)
-    {
-        dataDir = null;
-        port = null;
-        startInTray = false;
-
-        for (int i = 0; i < args.Length; i++)
-        {
-            var arg = args[i];
-            if (arg.Equals(AutoStartManager.AutoStartArg, StringComparison.OrdinalIgnoreCase))
-            {
-                startInTray = true;
-            }
-            else if (arg.Equals("--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-            {
-                dataDir = args[++i];
-            }
-            else if (arg.StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase))
-            {
-                dataDir = arg["--data-dir=".Length..];
-            }
-            else if (arg.Equals("--port", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-            {
-                if (int.TryParse(args[++i], out var p) && p is >= 0 and <= 65535)
-                {
-                    port = p;
-                }
-            }
-            else if (arg.StartsWith("--port=", StringComparison.OrdinalIgnoreCase))
-            {
-                if (int.TryParse(arg["--port=".Length..], out var p) && p is >= 0 and <= 65535)
-                {
-                    port = p;
-                }
-            }
-        }
-    }
-
-    private void WireTrayAndEvents(DataPaths dataPaths, int? autoStartPort, Func<MainWindow> getOrCreateWindow)
+    private void WireTrayAndEvents(DataPaths dataPaths, Func<MainWindow> getOrCreateWindow)
     {
         if (_tray is null || _persistence is null)
         {
@@ -278,7 +206,7 @@ public partial class App : WpfApplication
             if (_autoStart is null) return;
             try
             {
-                _autoStartEnabled = _autoStart.SetEnabled(enabled, _windowState, _persistence, port: autoStartPort);
+                _autoStartEnabled = _autoStart.SetEnabled(enabled, _windowState, _persistence);
                 if (_autoStartEnabled != enabled)
                 {
                     _tray.ShowBalloon(
@@ -295,20 +223,6 @@ public partial class App : WpfApplication
         });
 
         _tray.LanguageSelected += lang => Dispatcher.BeginInvoke(() => ChangeLanguage(lang));
-
-        _tray.CopyApiUrlRequested += () => Dispatcher.BeginInvoke(() =>
-        {
-            if (_apiServer?.IsRunning != true) return;
-            try
-            {
-                WpfClipboard.SetText(_apiServer.BaseUrl);
-                _tray.ShowBalloon("CoconutReminder", L.Format("Str_App_CopiedApiUrl", _apiServer.BaseUrl));
-            }
-            catch
-            {
-                // ignore clipboard lock
-            }
-        });
 
         _tray.OpenDataDirRequested += () =>
         {
@@ -383,6 +297,7 @@ public partial class App : WpfApplication
         _isShuttingDown = true;
         _agentStop.Cancel();
         L.LanguageChanged -= OnLanguageChanged;
+        if (_commands is not null) await _commands.DisposeAsync();
 
         try
         {
@@ -394,16 +309,6 @@ public partial class App : WpfApplication
         try { _tray?.Dispose(); } catch { }
         if (_agentWatch is not null) await _agentWatch;
         _agentStop.Dispose();
-
-        if (_apiServer is not null)
-        {
-            try
-            {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                await _apiServer.StopAsync(cts.Token);
-            }
-            catch { }
-        }
 
         FlushTaskProgress();
         try { _singleInstance?.Dispose(); } catch { }

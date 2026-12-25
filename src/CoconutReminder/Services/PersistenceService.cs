@@ -15,11 +15,13 @@ public sealed class PersistenceService
     };
 
     private readonly DataPaths _paths;
+    private readonly bool _strictReads;
     private readonly object _fileLock = new();
 
-    public PersistenceService(DataPaths paths)
+    public PersistenceService(DataPaths paths, bool strictReads = false)
     {
         _paths = paths;
+        _strictReads = strictReads;
     }
 
     public DataPaths Paths => _paths;
@@ -36,15 +38,17 @@ public sealed class PersistenceService
             try
             {
                 var json = File.ReadAllText(_paths.TasksFilePath, Encoding.UTF8);
-                if (string.IsNullOrWhiteSpace(json))
+                if (!_strictReads && string.IsNullOrWhiteSpace(json))
                 {
                     return new TaskStorageDocument();
                 }
 
                 var doc = JsonSerializer.Deserialize<TaskStorageDocument>(json, JsonOptions);
+                if (_strictReads && (doc?.Active is null || doc.Archived is null))
+                    throw new InvalidDataException("Unable to read tasks.json.");
                 return doc ?? new TaskStorageDocument();
             }
-            catch
+            catch when (!_strictReads)
             {
                 // Preserve corrupted file for diagnostics rather than silently wiping
                 TryBackupCorruptedFile(_paths.TasksFilePath);
@@ -115,7 +119,7 @@ public sealed class PersistenceService
                 var doc = JsonSerializer.Deserialize<RepoStorageDocument>(json, JsonOptions);
                 return doc ?? new RepoStorageDocument();
             }
-            catch
+            catch when (!_strictReads)
             {
                 TryBackupCorruptedFile(_paths.ReposFilePath);
                 return null;

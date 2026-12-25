@@ -392,33 +392,8 @@ public sealed class PersistenceAndRecoveryTests
     }
 
     [TestMethod]
-    public void DataPaths_PortAndDirectoryEnvVars_FollowStrictPriorityOrder()
+    public void DataPaths_DirectoryEnvVars_FollowStrictPriorityOrder()
     {
-        // Port: COCONUT_REMINDER_PORT > COCONUT_PORT > REPO_BUBBLES_PORT > 17890
-        Assert.AreEqual(17777, DataPaths.ResolvePort(getEnv: k => k switch
-        {
-            "COCONUT_REMINDER_PORT" => "17777",
-            "COCONUT_PORT" => "18888",
-            "REPO_BUBBLES_PORT" => "19999",
-            _ => null
-        }));
-
-        Assert.AreEqual(18888, DataPaths.ResolvePort(getEnv: k => k switch
-        {
-            "COCONUT_PORT" => "18888",
-            "REPO_BUBBLES_PORT" => "19999",
-            _ => null
-        }));
-
-        Assert.AreEqual(19999, DataPaths.ResolvePort(getEnv: k => k switch
-        {
-            "REPO_BUBBLES_PORT" => "19999",
-            _ => null
-        }));
-
-        Assert.AreEqual(DataPaths.DefaultPort, DataPaths.ResolvePort(getEnv: _ => null));
-
-        // Data dir priority
         var reminderDir = Path.Combine(_tempDir, "reminder-env");
         var coconutDir = Path.Combine(_tempDir, "coco-env");
         var legacyDir = Path.Combine(_tempDir, "legacy-env");

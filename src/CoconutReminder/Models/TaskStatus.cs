@@ -23,7 +23,7 @@ public static class BubbleTaskStatusExtensions
     public static bool IsTerminal(this BubbleTaskStatus status) =>
         status is BubbleTaskStatus.Done or BubbleTaskStatus.Failed or BubbleTaskStatus.Cancelled;
 
-    public static string ToApiString(this BubbleTaskStatus status) => status switch
+    public static string ToStatusString(this BubbleTaskStatus status) => status switch
     {
         BubbleTaskStatus.Running => "running",
         BubbleTaskStatus.Blocked => "blocked",
@@ -45,7 +45,7 @@ public static class BubbleTaskStatusExtensions
         _ => L.Get("Str_Status_Running")
     };
 
-    public static bool TryParseApiString(string? raw, out BubbleTaskStatus status)
+    public static bool TryParseStatus(string? raw, out BubbleTaskStatus status)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -100,7 +100,7 @@ public sealed class BubbleTaskStatusJsonConverter : JsonConverter<BubbleTaskStat
         if (reader.TokenType == JsonTokenType.String)
         {
             var str = reader.GetString();
-            if (BubbleTaskStatusExtensions.TryParseApiString(str, out var parsed))
+            if (BubbleTaskStatusExtensions.TryParseStatus(str, out var parsed))
             {
                 return parsed;
             }
@@ -118,6 +118,6 @@ public sealed class BubbleTaskStatusJsonConverter : JsonConverter<BubbleTaskStat
 
     public override void Write(Utf8JsonWriter writer, BubbleTaskStatus value, JsonSerializerOptions options)
     {
-        writer.WriteStringValue(value.ToApiString());
+        writer.WriteStringValue(value.ToStatusString());
     }
 }

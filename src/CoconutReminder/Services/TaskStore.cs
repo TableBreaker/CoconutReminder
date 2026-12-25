@@ -184,7 +184,7 @@ public sealed class TaskStore
         var hasStatus = !string.IsNullOrWhiteSpace(request.Status);
         if (hasStatus)
         {
-            if (!BubbleTaskStatusExtensions.TryParseApiString(request.Status, out status))
+            if (!BubbleTaskStatusExtensions.TryParseStatus(request.Status, out status))
             {
                 throw new ArgumentException($"Invalid status: {request.Status}", nameof(request));
             }
@@ -270,7 +270,7 @@ public sealed class TaskStore
                     Status = status,
                     Progress = clampedProgress,
                     Detail = request.Detail,
-                    Source = string.IsNullOrWhiteSpace(request.Source) ? "api" : request.Source.Trim(),
+                    Source = string.IsNullOrWhiteSpace(request.Source) ? "manual" : request.Source.Trim(),
                     Pid = request.Pid is > 0 ? request.Pid : null,
                     TtlSeconds = request.TtlSeconds is > 0 ? request.TtlSeconds : null,
                     CreatedAt = now,
@@ -295,7 +295,13 @@ public sealed class TaskStore
             }
 
             if (archivedIndex >= 0 || snapshot.IsTerminal) _archiveRevision++;
-            PersistLocked(progressOnly: activeIndex >= 0 && previous == GetMetadata(snapshot));
+            try { PersistLocked(progressOnly: activeIndex >= 0 && previous == GetMetadata(snapshot)); }
+            catch when (fireAdded && archivedIndex < 0)
+            {
+                // A failed add must not appear later when an unrelated change is saved.
+                _active.RemoveAt(_active.Count - 1);
+                throw;
+            }
         }
 
         if (fireAdded) TaskAdded?.Invoke(snapshot);
@@ -306,7 +312,13 @@ public sealed class TaskStore
         return snapshot;
     }
 
-    public TaskItem? PatchTask(string id, PatchTaskRequest request, bool allowReactivation = true)
+    public TaskItem? PatchTask(string id, PatchTaskRequest request) =>
+        PatchTaskCore(id, request, activeOnly: false);
+
+    internal TaskItem? PatchActiveTask(string id, PatchTaskRequest request) =>
+        PatchTaskCore(id, request, activeOnly: true);
+
+    private TaskItem? PatchTaskCore(string id, PatchTaskRequest request, bool activeOnly)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -316,7 +328,7 @@ public sealed class TaskStore
         BubbleTaskStatus? parsedStatus = null;
         if (!string.IsNullOrWhiteSpace(request.Status))
         {
-            if (!BubbleTaskStatusExtensions.TryParseApiString(request.Status, out var st))
+            if (!BubbleTaskStatusExtensions.TryParseStatus(request.Status, out var st))
             {
                 throw new ArgumentException($"Invalid status: {request.Status}", nameof(request));
             }
@@ -332,7 +344,7 @@ public sealed class TaskStore
         lock (_sync)
         {
             var activeIndex = _active.FindIndex(t => t.Id == id);
-            var archivedIndex = activeIndex < 0 ? _archived.FindIndex(t => t.Id == id) : -1;
+            var archivedIndex = !activeOnly && activeIndex < 0 ? _archived.FindIndex(t => t.Id == id) : -1;
 
             if (activeIndex < 0 && archivedIndex < 0)
             {
@@ -340,11 +352,13 @@ public sealed class TaskStore
             }
 
             var target = activeIndex >= 0 ? _active[activeIndex] : _archived[archivedIndex];
+            // A CLI caller expects either a durable result or a failure. Retain only
+            // the state needed to undo the edit, including archive eviction on completion.
+            var original = activeOnly ? target.Clone() : null;
+            var archive = activeOnly && parsedStatus?.IsTerminal() == true ? _archived.ToArray() : null;
             var previous = GetMetadata(target);
             if (archivedIndex >= 0 && parsedStatus?.IsActive() == true)
             {
-                if (!allowReactivation)
-                    throw new ArgumentException("Archived tasks cannot be restarted through the API.");
                 ResetForNewRun(target, now);
             }
 
@@ -404,6 +418,7 @@ public sealed class TaskStore
 
             if (activeIndex >= 0 && target.IsTerminal)
             {
+                if (target.Status == BubbleTaskStatus.Done && target.Progress.HasValue) target.Progress = 100;
                 target.CompletedAt = now;
                 _active.RemoveAt(activeIndex);
                 InsertArchivedLocked(target);
@@ -423,8 +438,19 @@ public sealed class TaskStore
                 fireUpdated = true;
             }
 
+            try { PersistLocked(progressOnly: !activeOnly && activeIndex >= 0 && previous == GetMetadata(snapshot)); }
+            catch when (original is not null)
+            {
+                if (archive is null) _active[activeIndex] = original;
+                else
+                {
+                    _active.Insert(activeIndex, original);
+                    _archived.Clear();
+                    _archived.AddRange(archive);
+                }
+                throw;
+            }
             if (archivedIndex >= 0 || snapshot.IsTerminal) _archiveRevision++;
-            PersistLocked(progressOnly: activeIndex >= 0 && previous == GetMetadata(snapshot));
         }
 
         if (fireAdded) TaskAdded?.Invoke(snapshot);
@@ -730,7 +756,7 @@ public sealed class TaskStore
         });
     }
 
-    // POST often repeats the same metadata. Compare effective values so it can batch like PATCH.
+    // Compare effective metadata to batch progress-only writes.
     private static (string Repo, string Name, string Kind, string? Url, BubbleTaskStatus Status, bool IsSuspended,
         string? Detail, string? Source, int? Pid, int? TtlSeconds) GetMetadata(TaskItem task) =>
         (task.Repo, task.Name, task.Kind, task.Url, task.Status, task.IsSuspended,

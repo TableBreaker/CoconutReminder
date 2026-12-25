@@ -29,9 +29,6 @@ public partial class MainWindow : Window
     private readonly RepoStore _repoStore;
     private readonly PersistenceService _persistence;
     private readonly WindowStateData _windowState;
-    private readonly int _port;
-    private readonly bool _apiOnline;
-    private readonly string? _apiError;
     private readonly DispatcherTimer _saveStateDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private Dictionary<string, string> _activeProjects = new();
     private string _selectedRepo;
@@ -44,7 +41,7 @@ public partial class MainWindow : Window
     public event Action? ExitRequested;
 
     public MainWindow(TaskStore store, TagStore tagStore, RepoStore repoStore, PersistenceService persistence,
-        WindowStateData windowState, int port, bool apiOnline, string? apiError = null)
+        WindowStateData windowState)
     {
         InitializeComponent();
         _store = store;
@@ -52,15 +49,7 @@ public partial class MainWindow : Window
         _repoStore = repoStore;
         _persistence = persistence;
         _windowState = windowState;
-        _port = port;
-        _apiOnline = apiOnline;
-        _apiError = apiError;
         _selectedRepo = string.IsNullOrWhiteSpace(windowState.SelectedRepo) ? "all" : windowState.SelectedRepo;
-        if (!apiOnline)
-        {
-            ApiErrorBadge.Visibility = Visibility.Visible;
-            ApiErrorBadge.ToolTip = L.Format("Str_Header_ApiOfflineTooltip", port, apiError ?? string.Empty);
-        }
 
         Board.Initialize(store, tagStore, repoStore);
         Board.AddRequested += OpenTaskEditor;
@@ -118,7 +107,7 @@ public partial class MainWindow : Window
         L.LanguageChanged += OnLanguageChanged;
     }
 
-    // Store notifications can arrive from Kestrel, the watchdog, or the UI.
+    // Store notifications can arrive from the command pipe, the watchdog or the UI.
     private void OnUi(Action work) => Dispatcher.BeginInvoke(() =>
     {
         if (!_allowRealClose) work();
@@ -126,7 +115,7 @@ public partial class MainWindow : Window
 
     private void OnAdded(TaskItem item) => OnUi(() =>
     {
-        // Concurrent API calls can publish events out of order after releasing the store lock.
+        // The task may have changed before the dispatcher processes this event.
         if (_store.GetActiveById(item.Id) is { } active) Board.Upsert(active);
         RefreshFiltersAndArchive();
     });
@@ -188,10 +177,6 @@ public partial class MainWindow : Window
 
     private void OnLanguageChanged() => OnUi(() =>
     {
-        if (!_apiOnline)
-        {
-            ApiErrorBadge.ToolTip = L.Format("Str_Header_ApiOfflineTooltip", _port, _apiError ?? string.Empty);
-        }
         ApplyTopmostVisual(Topmost);
         UpdateWindowChrome();
         RefreshFiltersAndArchive();

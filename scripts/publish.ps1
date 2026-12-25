@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Publish the self-contained Windows x64 build and release ZIP with READMEs, screenshots, examples, and task utilities.
+    Publish the self-contained Windows x64 build and release ZIP with READMEs, screenshots, examples, and Orca plugin.
 .PARAMETER PackageOnly
     Reuse the existing EXE of the same version and refresh bundled docs/scripts and the ZIP without rebuilding or stopping the app.
 .PARAMETER StopRunning
@@ -51,8 +51,6 @@ $files = [ordered]@{
     'examples/tags.example.json' = (Join-Path $root 'examples\tags.example.json')
     'integrations/orca/orca-plugin.json' = (Join-Path $root 'integrations\orca\orca-plugin.json')
     'integrations/orca/main.mjs' = (Join-Path $root 'integrations\orca\main.mjs')
-    'integrations/taskhub.ps1' = (Join-Path $PSScriptRoot 'taskhub.ps1')
-    'integrations/taskhub.cmd' = (Join-Path $PSScriptRoot 'taskhub.cmd')
 }
 
 if ($PackageOnly) {

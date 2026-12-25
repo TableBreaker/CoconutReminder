@@ -14,7 +14,7 @@ namespace CoconutReminder.Tests;
 [TestClass]
 public sealed class WindowInteractionTests
 {
-    // Exercise the compiled XAML on a dedicated STA without starting App, the tray, or the HTTP server.
+    // Exercise the compiled XAML on a dedicated STA without starting App or the tray.
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("CoconutWindow_");
@@ -27,7 +27,7 @@ public sealed class WindowInteractionTests
             var persistence = new PersistenceService(new DataPaths(_dir.FullName));
             Store = new TaskStore(persistence);
             Window = new MainWindow(Store, new TagStore(persistence), new RepoStore(persistence),
-                persistence, State, 17890, true);
+                persistence, State);
         }
 
         public ArchiveDrawer History => Get<ArchiveDrawer>("History");

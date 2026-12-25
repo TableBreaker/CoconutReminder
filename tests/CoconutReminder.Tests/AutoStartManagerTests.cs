@@ -43,19 +43,29 @@ public sealed class AutoStartManagerTests
     }
 
     [TestMethod]
-    public void ExplicitOptInPreservesPortAcrossMoveAndRespectsOptOut()
+    public void ExplicitOptInTracksMovedExecutableAndRespectsOptOut()
     {
         var state = new WindowStateData();
-        Assert.IsTrue(_manager.SetEnabled(true, state, _persistence, Exe, 19001));
-        Assert.AreEqual($"\"{Exe}\" --autostart --port 19001", _manager.GetRegisteredCommand());
+        Assert.IsTrue(_manager.SetEnabled(true, state, _persistence, Exe));
+        Assert.AreEqual($"\"{Exe}\" --autostart", _manager.GetRegisteredCommand());
 
         const string moved = @"D:\Moved\CoconutReminder.exe";
         Assert.IsTrue(_manager.EnsureFirstRunAutoStartForReleaseExe(state, _persistence, moved));
-        Assert.AreEqual($"\"{moved}\" --autostart --port 19001", _manager.GetRegisteredCommand());
+        Assert.AreEqual($"\"{moved}\" --autostart", _manager.GetRegisteredCommand());
         Assert.IsFalse(_manager.SetEnabled(false, state, _persistence));
         Assert.IsTrue(_persistence.LoadWindowState().AutoStartUserDisabled);
         Assert.IsFalse(_manager.EnsureFirstRunAutoStartForReleaseExe(state, _persistence, moved));
         Assert.IsNull(_manager.GetRegisteredCommand());
+    }
+
+    [TestMethod]
+    public void ExistingRegistrationDropsObsoletePortWithoutDisablingStartup()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(_keyPath);
+        key.SetValue("CoconutReminder", $"\"{Exe}\" --autostart --port 19001");
+        Assert.IsTrue(_manager.IsEnabled());
+        Assert.IsTrue(_manager.EnsureFirstRunAutoStartForReleaseExe(new WindowStateData(), _persistence, Exe));
+        Assert.AreEqual($"\"{Exe}\" --autostart", _manager.GetRegisteredCommand());
     }
 
     [TestMethod]
@@ -66,7 +76,7 @@ public sealed class AutoStartManagerTests
         key.SetValue("Coconut", unrelated);
         key.SetValue("RepoBubbles", "\"D:\\Old\\RepoBubbles.exe\" --autostart --port=19321");
         Assert.IsTrue(_manager.EnsureFirstRunAutoStartForReleaseExe(new WindowStateData(), _persistence, Exe));
-        Assert.AreEqual($"\"{Exe}\" --autostart --port 19321", _manager.GetRegisteredCommand());
+        Assert.AreEqual($"\"{Exe}\" --autostart", _manager.GetRegisteredCommand());
         Assert.IsNull(key.GetValue("RepoBubbles"));
         Assert.IsFalse(_manager.HasLegacyEntry());
 
@@ -75,10 +85,12 @@ public sealed class AutoStartManagerTests
     }
 
     [TestMethod]
-    public void UnrelatedCommandWithSameValueNameIsNeverOverwrittenOrDeleted()
+    [DataRow("\"D:\\Other\\Helper.exe\" --autostart")]
+    [DataRow("\"D:\\Other\\CoconutReminder.exe\" --autostart --port=65536")]
+    [DataRow("\"D:\\Other\\CoconutReminder.exe\" --autostart --port 19001 --sync")]
+    public void UnrelatedCommandWithSameValueNameIsNeverOverwrittenOrDeleted(string unrelated)
     {
         using var key = Registry.CurrentUser.CreateSubKey(_keyPath);
-        const string unrelated = "\"D:\\Other\\Helper.exe\" --autostart";
         key.SetValue("CoconutReminder", unrelated);
         var state = new WindowStateData();
         Assert.IsFalse(_manager.EnsureFirstRunAutoStartForReleaseExe(state, _persistence, Exe));
