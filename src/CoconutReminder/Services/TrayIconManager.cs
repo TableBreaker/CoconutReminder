@@ -22,6 +22,7 @@ public sealed class TrayIconManager : IDisposable
     private readonly ToolStripMenuItem _langZhItem;
     private readonly ToolStripMenuItem _langEnItem;
     private readonly ToolStripMenuItem _openDataItem;
+    private readonly ToolStripMenuItem _openLogsItem;
     private readonly ToolStripMenuItem _exitItem;
     private readonly Icon _trayIcon;
     private readonly bool _canAutoStart;
@@ -37,6 +38,7 @@ public sealed class TrayIconManager : IDisposable
     public event Action<bool>? AutoStartToggled;
     public event Action<string>? LanguageSelected;
     public event Action? OpenDataDirRequested;
+    public event Action? OpenLogsRequested;
     public event Action? ExitRequested;
 
     public TrayIconManager(bool canAutoStart)
@@ -75,6 +77,9 @@ public sealed class TrayIconManager : IDisposable
         _openDataItem = new ToolStripMenuItem();
         _openDataItem.Click += (_, _) => OpenDataDirRequested?.Invoke();
 
+        _openLogsItem = new ToolStripMenuItem();
+        _openLogsItem.Click += (_, _) => OpenLogsRequested?.Invoke();
+
         _exitItem = new ToolStripMenuItem();
         _exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
@@ -86,6 +91,7 @@ public sealed class TrayIconManager : IDisposable
         menu.Items.Add(_languageMenuItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_openDataItem);
+        menu.Items.Add(_openLogsItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_exitItem);
 
@@ -152,6 +158,7 @@ public sealed class TrayIconManager : IDisposable
         _langEnItem.Checked = pref == AppLanguage.EnUs;
 
         _openDataItem.Text = L.Get("Str_Tray_OpenDataDir");
+        _openLogsItem.Text = L.Get("Str_Tray_OpenLogs");
         _exitItem.Text = L.Get("Str_Tray_Exit");
 
         UpdateTooltip(_lastActiveCount);

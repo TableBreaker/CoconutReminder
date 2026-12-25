@@ -10,7 +10,6 @@ namespace CoconutReminder;
 
 public partial class App : WpfApplication
 {
-    private SingleInstanceManager? _singleInstance;
     private PersistenceService? _persistence;
     private TaskStore? _store;
     private readonly AgentSessions _agents = new();
@@ -25,25 +24,16 @@ public partial class App : WpfApplication
     private WindowStateData _windowState = new();
     private bool _isShuttingDown;
 
-    internal string? DataDirectory { get; init; }
+    internal DataPaths Paths { get; init; } = null!;
+    internal SingleInstanceManager Instance { get; init; } = null!;
+    internal AppDiagnostics Diagnostics { get; init; } = null!;
     internal bool StartInTray { get; init; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        var dataPaths = new DataPaths(DataDirectory);
-
-        // Single-instance guard scoped to data directory
-        _singleInstance = new SingleInstanceManager(dataPaths.DataDirectory);
-        if (!_singleInstance.IsPrimaryInstance)
-        {
-            if (!StartInTray) _singleInstance.SignalPrimaryInstance();
-            _singleInstance.Dispose();
-            Shutdown(0);
-            return;
-        }
-
+        var dataPaths = Paths;
         dataPaths.EnsureDirectoryExists();
         dataPaths.MigrateFromLegacyIfNeeded();
         _persistence = new PersistenceService(dataPaths);
@@ -73,7 +63,9 @@ public partial class App : WpfApplication
                 _mainWindow.SetAgentTasks(_agents.Active);
                 _mainWindow.TopmostChangedByUi += RefreshTrayState;
                 _mainWindow.LanguageSelected += ChangeLanguage;
-                _mainWindow.ExitRequested += () => _ = ShutdownGracefullyAsync();
+                _mainWindow.IsVisibleChanged += (_, e) =>
+                    Diagnostics.Record((bool)e.NewValue ? "window_shown" : "window_hidden");
+                _mainWindow.ExitRequested += () => _ = ShutdownGracefullyAsync("window_button");
                 MainWindow = _mainWindow;
             }
             return _mainWindow;
@@ -95,11 +87,13 @@ public partial class App : WpfApplication
 
         WireTrayAndEvents(dataPaths, GetOrCreateWindow);
 
-        _singleInstance.StartListening(() =>
+        Instance.StartListening(() =>
         {
             Dispatcher.BeginInvoke(() =>
             {
-                if (!_isShuttingDown) GetOrCreateWindow().RestoreAndActivate();
+                if (_isShuttingDown) return;
+                Diagnostics.Record("activation_requested");
+                GetOrCreateWindow().RestoreAndActivate();
             });
         });
 
@@ -109,10 +103,11 @@ public partial class App : WpfApplication
         _store.TaskCompleted += _ => Dispatcher.BeginInvoke(RefreshTrayState);
         L.LanguageChanged += OnLanguageChanged;
 
-        _commands = new TaskCommandPipe(_singleInstance.CommandPipeName, _store);
+        _commands = new TaskCommandPipe(Instance.CommandPipeName, _store);
         _agentWatch = WatchAgentsAsync(new OrcaPluginSource(), repoStore, _agentStop.Token);
         if (!StartInTray) GetOrCreateWindow().Show();
         RefreshTrayState();
+        Diagnostics.Record("ready");
     }
 
     private async Task WatchAgentsAsync(IAgentSource source, RepoStore repos, CancellationToken token)
@@ -128,6 +123,7 @@ public partial class App : WpfApplication
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) { Diagnostics.BackgroundError("agent_watch", error); }
     }
 
     private void ChangeLanguage(string preference)
@@ -224,23 +220,19 @@ public partial class App : WpfApplication
 
         _tray.LanguageSelected += lang => Dispatcher.BeginInvoke(() => ChangeLanguage(lang));
 
-        _tray.OpenDataDirRequested += () =>
+        _tray.OpenDataDirRequested += () => OpenFolder(dataPaths.DataDirectory);
+        _tray.OpenLogsRequested += () => OpenFolder(dataPaths.LogDirectory);
+        _tray.ExitRequested += () => Dispatcher.BeginInvoke(() => _ = ShutdownGracefullyAsync("tray_menu"));
+
+        void OpenFolder(string directory)
         {
             try
             {
-                dataPaths.EnsureDirectoryExists();
-                Process.Start(new ProcessStartInfo("explorer.exe", dataPaths.DataDirectory)
-                {
-                    UseShellExecute = true
-                });
+                Directory.CreateDirectory(directory);
+                Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true })?.Dispose();
             }
-            catch
-            {
-                // ignore
-            }
-        };
-
-        _tray.ExitRequested += () => Dispatcher.BeginInvoke(() => _ = ShutdownGracefullyAsync());
+            catch (Exception error) { Diagnostics.BackgroundError("open_folder", error); }
+        }
     }
 
     private void OnTaskCompletedForTray(TaskTransitionEventArgs args)
@@ -287,7 +279,7 @@ public partial class App : WpfApplication
             _windowState.EdgeAutoHide, _autoStartEnabled, activeCount + _agents.Active.Count);
     }
 
-    private async Task ShutdownGracefullyAsync()
+    private async Task ShutdownGracefullyAsync(string reason)
     {
         if (_isShuttingDown)
         {
@@ -295,15 +287,17 @@ public partial class App : WpfApplication
         }
 
         _isShuttingDown = true;
+        Diagnostics.Record("exit_requested", reason);
         _agentStop.Cancel();
         L.LanguageChanged -= OnLanguageChanged;
-        if (_commands is not null) await _commands.DisposeAsync();
+        try { if (_commands is not null) await _commands.DisposeAsync(); }
+        catch (Exception error) { Diagnostics.BackgroundError("stop_commands", error); }
 
         try
         {
             _mainWindow?.PersistAllStateBeforeExit();
         }
-        catch { }
+        catch (Exception error) { Diagnostics.BackgroundError("save_on_exit", error); }
 
         try { _watchdog?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }
@@ -311,7 +305,6 @@ public partial class App : WpfApplication
         _agentStop.Dispose();
 
         FlushTaskProgress();
-        try { _singleInstance?.Dispose(); } catch { }
 
         _mainWindow?.AllowRealCloseAndClose();
         Shutdown(0);
@@ -319,12 +312,13 @@ public partial class App : WpfApplication
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
+        Diagnostics.Record("session_ending", e.ReasonSessionEnding.ToString());
         _agentStop.Cancel();
         try
         {
             _mainWindow?.PersistAllStateBeforeExit();
         }
-        catch { }
+        catch (Exception error) { Diagnostics.BackgroundError("save_on_session_end", error); }
 
         FlushTaskProgress();
         base.OnSessionEnding(e);
@@ -333,6 +327,6 @@ public partial class App : WpfApplication
     private void FlushTaskProgress()
     {
         try { _store?.FlushPendingSaves(); }
-        catch (Exception ex) { Trace.TraceWarning("Could not save pending progress: {0}", ex.Message); }
+        catch (Exception error) { Diagnostics.BackgroundError("flush_progress", error); }
     }
 }

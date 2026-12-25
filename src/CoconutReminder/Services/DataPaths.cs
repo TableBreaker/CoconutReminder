@@ -15,6 +15,7 @@ public sealed class DataPaths
     public string TagsFilePath => Path.Combine(DataDirectory, "tags.json");
     public string ReposFilePath => Path.Combine(DataDirectory, "repos.json");
     public string WindowStateFilePath => Path.Combine(DataDirectory, "window-state.json");
+    public string LogDirectory => Path.Combine(DataDirectory, "logs");
 
     public DataPaths(string? overrideDirectory = null, Func<string, string?>? getEnv = null)
     {

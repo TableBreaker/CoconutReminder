@@ -47,3 +47,13 @@ $task = .\CoconutReminder.exe add "Check the build" --repo demo --kind review --
 - With `--json`, `list` returns an array and other task commands return a single object. Exit codes are `0` for success, `1` for an operation that failed, and `2` for invalid arguments. Errors go to stderr.
 
 Commands update the running board over a named pipe for the current user without opening a window. When the board is closed, commands read or write local data and exit. If you use a custom data folder, pass the same `--data-dir <path>` to the board and CLI. Exit any older version from the tray before upgrading. This version removes the local HTTP API and the `taskhub` scripts.
+
+## Troubleshoot an unexpected exit
+
+Right-click the tray icon and choose **Open Log Folder**. If the board has already closed, open `%LOCALAPPDATA%\CoconutReminder\logs` in File Explorer. With a custom data directory, look in its `logs` subfolder.
+
+- `lifecycle.jsonl` records startup, repeat launches, window visibility, exit requests and exit codes. The `launch` field on `started` includes the parent process and Windows job information when available. A `secondary` entry means a board was already running.
+- `crash.jsonl` appears when the app captures an unhandled exception. It includes exception types, error codes and stack frames. Use `runId` to match entries from the same run.
+- The board updates the modification time of `running.json` once a minute and removes it on clean exit. A forced termination can leave no crash log. On the next launch, look for `previous_run_incomplete`. Its `lastSeen` gives the last marker update. The exact time and cause of the exit may remain unknown.
+
+Logs stay on this computer. Each log rotates at 2 MiB and keeps one `.1` backup. Logs omit task and chat content, full command lines and exception messages. Routine CLI commands do not write board logs.

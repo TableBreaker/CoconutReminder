@@ -18,9 +18,39 @@ internal static class Program
         if (options.Command.Length != 0)
             return Print(RunCommand(options));
 
-        var app = new App { DataDirectory = options.DataDirectory, StartInTray = options.StartInTray };
-        app.InitializeComponent();
-        return app.Run();
+        var paths = new DataPaths(options.DataDirectory);
+        using var diagnostics = new AppDiagnostics(paths);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception error) diagnostics.Crash("app_domain", error);
+        };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => diagnostics.ProcessExit(Environment.ExitCode);
+        TaskScheduler.UnobservedTaskException += (_, e) => diagnostics.BackgroundError("unobserved_task", e.Exception);
+
+        try
+        {
+            // Retain exclusive ownership through the last log entry and marker cleanup.
+            using var instance = new SingleInstanceManager(paths.DataDirectory);
+            if (!instance.IsPrimaryInstance)
+            {
+                diagnostics.Secondary(options.StartInTray);
+                if (!options.StartInTray) instance.SignalPrimaryInstance();
+                return 0;
+            }
+
+            diagnostics.Start(options.StartInTray);
+            var app = new App { Paths = paths, Instance = instance, Diagnostics = diagnostics, StartInTray = options.StartInTray };
+            app.DispatcherUnhandledException += (_, e) => diagnostics.Crash("dispatcher", e.Exception);
+            app.InitializeComponent();
+            int exitCode = app.Run();
+            diagnostics.Stop(exitCode);
+            return exitCode;
+        }
+        catch (Exception error)
+        {
+            diagnostics.Crash("main", error);
+            throw;
+        }
     }
 
     private static CommandResult RunCommand(LaunchOptions options)
